@@ -9,7 +9,10 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import kotlin.math.abs
+import com.example.proceduralworld.tiles.TerrainType
+import com.example.proceduralworld.tiles.TileType
+import com.example.proceduralworld.tiles.WaterTileSelector
+import com.example.proceduralworld.tiles.getTerrainType
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -179,6 +182,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         canvas.drawColor(Color.rgb(20, 25, 35))
 
         drawWorld(canvas)
+        //drawDebugRaw(canvas)
 
         drawPlayer(canvas)
     }
@@ -254,41 +258,69 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         )
     }
 
+    private fun isWater(x: Int, y: Int): Boolean {
+        return getTerrainType(x, y) == TerrainType.WATER
+    }
+
     private fun getTerrainTile(x: Int, y: Int): Bitmap {
 
-        // Lagoa
-        if (x in 5..9 && y in 5..8) {
+        val terrain = getTerrainType(x, y)
 
-            val waterTiles = listOf(
-                TileType.WATER_1,
-                TileType.WATER_2,
-                TileType.WATER_3
-            )
+        when (terrain) {
 
-            val index = (x + y).mod(waterTiles.size)
+            TerrainType.WATER -> {
+                return spriteSheet.getTile(getWaterTile(x, y))
+            }
 
-            return spriteSheet.getTile(waterTiles[index])
+            TerrainType.DIRT -> {
+
+                return spriteSheet.getTile(TileType.DIRT_1)
+            }
+
+            TerrainType.GRASS -> {
+
+                val grassTiles = listOf(
+                    TileType.GRASS_1,
+                    TileType.GRASS_2,
+                    TileType.GRASS_3
+                )
+
+                val index = Math.floorMod(x * 31 + y * 17, grassTiles.size)
+
+                return spriteSheet.getTile(grassTiles[index])
+            }
         }
-
-        // Zona de terra
-        if (x in -4..-1 && y in 2..5) {
-
-            return spriteSheet.getTile(
-                TileType.DIRT_1
-            )
-        }
-
-        // Relva com variações
-        val grassTiles = listOf(
-            TileType.GRASS_1,
-            TileType.GRASS_2,
-            TileType.GRASS_3
-        )
-
-        val index = (x + y).mod(grassTiles.size)
-
-        return spriteSheet.getTile(grassTiles[index])
     }
+
+
+    private fun getWaterTile(x: Int, y: Int): TileType =
+        WaterTileSelector.select(
+            nw = !isWater(x - 1, y),
+            ne = !isWater(x, y - 1),
+            se = !isWater(x + 1, y),
+            sw = !isWater(x, y + 1)
+        )
+//F-------------------------
+
+    private val textPaint = Paint().apply { color = Color.WHITE; textSize = 20f }
+
+
+    private fun drawDebugRaw(canvas: Canvas) {
+        val size = 128f
+        textPaint.textSize = 28f
+        for (col in 0..10) {
+            val left = 20f + (col % 5) * (size + 20f)
+            val top = 40f + (col / 5) * (size + 70f)
+            canvas.drawBitmap(
+                spriteSheet.getTile(col, 10),
+                null,
+                RectF(left, top, left + size, top + size),
+                paint
+            )
+            canvas.drawText("col $col", left, top + size + 30f, textPaint)
+        }
+    }
+    //------------------
 
     private fun drawPlayer(canvas: Canvas) {
 
