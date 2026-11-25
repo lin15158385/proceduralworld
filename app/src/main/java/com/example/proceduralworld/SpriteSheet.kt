@@ -1,4 +1,3 @@
-
 package com.example.proceduralworld
 
 import android.content.Context
@@ -29,5 +28,9 @@ class SpriteSheet(context: Context) {
                 tileSize
             )
         }
+    }
+
+    fun getTile(type: TileType): Bitmap {
+        return getTile(type.column, type.row)
     }
 }
