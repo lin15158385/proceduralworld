@@ -3,7 +3,7 @@ import kotlin.math.floor
 
 object WorldGen {
 
-    var seed = 12345
+    var seed = (1..10).random()
 
     private fun hash(x: Int, y: Int): Float {
         var h = x * 374761393 + y * 668265263 + seed * 1274126177
@@ -14,7 +14,7 @@ object WorldGen {
 
     private fun smooth(t: Float) = t * t * (3 - 2 * t)
 
-    private fun noise(x: Float, y: Float): Float {
+    fun noise(x: Float, y: Float): Float {
         val x0 = floor(x).toInt()
         val y0 = floor(y).toInt()
         val fx = smooth(x - x0)
@@ -29,6 +29,8 @@ object WorldGen {
         val bottom = c + (d - c) * fx
         return top + (bottom - top) * fy
     }
+    fun pathNoise(x: Int, y: Int): Float =
+        noise(x / 25f + 100f, y / 25f + 100f)
 
     // Duas escalas somadas dão formas mais naturais
     fun height(x: Int, y: Int): Float =

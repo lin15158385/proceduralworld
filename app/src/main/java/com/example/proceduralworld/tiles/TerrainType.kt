@@ -1,6 +1,7 @@
 package com.example.proceduralworld.tiles
 
 import com.example.proceduralworld.WorldGen
+import kotlin.math.abs
 
 enum class TerrainType {
     GRASS,
@@ -10,8 +11,16 @@ enum class TerrainType {
 
 fun getTerrainType(x: Int, y: Int): TerrainType {
     val h = WorldGen.height(x, y)
-    return when {
-        h < 0.38f -> TerrainType.WATER
-        else -> TerrainType.GRASS
+    if (h < 0.38f) {
+        return TerrainType.WATER
     }
+
+    // 2. Caminho
+    val p = WorldGen.pathNoise(x, y)
+    if (abs(p - 0.5f) < 0.03f) {
+        return TerrainType.DIRT
+    }
+
+    // 3. Resto é relva
+    return TerrainType.GRASS
 }
