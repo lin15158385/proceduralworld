@@ -9,8 +9,19 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.example.proceduralworld.tiles.DIRT_DENSE
+import com.example.proceduralworld.tiles.DRY_DIRT
+import com.example.proceduralworld.tiles.GRASS_DENSE_MIX
+import com.example.proceduralworld.tiles.GRASS_DENSE_TILES
+import com.example.proceduralworld.tiles.GRASS_DIRT
+import com.example.proceduralworld.tiles.GRASS_TILES
+import com.example.proceduralworld.tiles.NORMAL_DIRT
+import com.example.proceduralworld.tiles.REGROWTH
+import com.example.proceduralworld.tiles.STONE_BASES
+import com.example.proceduralworld.tiles.STONE_TOPS
 import com.example.proceduralworld.tiles.TerrainType
 import com.example.proceduralworld.tiles.TileType
+import com.example.proceduralworld.tiles.WET_DIRT
 import com.example.proceduralworld.tiles.WaterTileSelector
 import com.example.proceduralworld.tiles.getTerrainType
 import kotlin.math.floor
@@ -281,9 +292,20 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
             TerrainType.DIRT -> {
                 val h = WorldGen.height(x, y)
+
+                // Faixa de transição entre terra molhada e terra normal
+                if (h in 0.40f..0.50f && WorldGen.rand(x, y, 9) < 0.75f) {
+                    val t = (h - 0.40f) / 0.10f                      // 0..1
+                    val stage = (t * REGROWTH.size).toInt().coerceIn(0, REGROWTH.size - 1)
+                    // pequeno desvio aleatório para não ficar em anéis perfeitos
+                    val jitter = if (WorldGen.rand(x, y, 10) < 0.3f) 1 else 0
+                    val i = (stage + jitter).coerceAtMost(REGROWTH.size - 1)
+                    return spriteSheet.getTile(REGROWTH[i])
+                }
+
                 val list = when {
-                    h < 0.44f -> WET_DIRT      // perto da água
-                    h > 0.58f -> DRY_DIRT      // longe da água
+                    h < 0.44f -> WET_DIRT
+                    h > 0.58f -> DRY_DIRT
                     else -> NORMAL_DIRT
                 }
                 return spriteSheet.getTile(pickRand(list, x, y, 6))

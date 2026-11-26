@@ -32,6 +32,16 @@ enum class TileType(val column: Int, val row: Int) {
     GRASS_DENSE_2(1, 3),
     GRASS_DENSE_3(2, 3),
 
+    // Relva a voltar a crescer sobre terra (estágios 1 a 8)
+    REGROW_1(3, 2),
+    REGROW_2(4, 2),
+    REGROW_3(5, 2),
+    REGROW_4(6, 2),
+    REGROW_5(7, 2),
+    REGROW_6(8, 2),
+    REGROW_7(9, 2),
+    REGROW_8(10, 2),
+
     // Água (ordem real da spritesheet)
     WATER_NORMAL(0, 10),
     WATER_NE(1, 10),
