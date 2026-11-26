@@ -187,8 +187,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         drawPlayer(canvas)
     }
 
-    private val STONE_BASES = listOf(TileType.STONE_BASE_1, TileType.STONE_BASE_2, TileType.STONE_BASE_3)
-    private val STONE_TOPS = listOf(TileType.STONE_WATER_1, TileType.STONE_WATER_2, TileType.STONE_WATER_3)
     private fun drawWorld(canvas: Canvas) {
 
         val visibleRange = 20
@@ -282,22 +280,28 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 return spriteSheet.getTile(TileType.STONE_BASE_1)
 
             TerrainType.DIRT -> {
-                val dirts = listOf(
-                    TileType.DIRT_1, TileType.DIRT_2, TileType.DIRT_3,
-                    TileType.DIRT_4, TileType.DIRT_5, TileType.DIRT_6
-                )
-                val i = (WorldGen.rand(x, y, 6) * dirts.size).toInt().coerceAtMost(dirts.size - 1)
-                return spriteSheet.getTile(dirts[i])
+                val h = WorldGen.height(x, y)
+                val list = when {
+                    h < 0.44f -> WET_DIRT      // perto da água
+                    h > 0.58f -> DRY_DIRT      // longe da água
+                    else -> NORMAL_DIRT
+                }
+                return spriteSheet.getTile(pickRand(list, x, y, 6))
             }
 
             TerrainType.GRASS -> {
-                val tiles = if (WorldGen.isDenseGrass(x, y)) {
-                    listOf(TileType.GRASS_DENSE_1, TileType.GRASS_DENSE_2, TileType.GRASS_DENSE_3)
-                } else {
-                    listOf(TileType.GRASS_1, TileType.GRASS_2, TileType.GRASS_3)
+                val dense = WorldGen.isDenseGrass(x, y)
+                val tile = when {
+                    // Relva junto a terra
+                    anyNeighbor(x, y, ::isDirt) ->
+                        pickRand(if (dense) DIRT_DENSE else GRASS_DIRT, x, y, 7)
+                    // Relva normal junto a relva densa
+                    !dense && anyNeighbor(x, y, ::isDenseGrassTile) ->
+                        pickRand(GRASS_DENSE_MIX, x, y, 8)
+                    dense -> pickRand(GRASS_DENSE_TILES, x, y, 3)
+                    else -> pickRand(GRASS_TILES, x, y, 3)
                 }
-                val i = (WorldGen.rand(x, y, 3) * tiles.size).toInt().coerceAtMost(tiles.size - 1)
-                return spriteSheet.getTile(tiles[i])
+                return spriteSheet.getTile(tile)
             }
         }
     }
@@ -332,6 +336,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
     //------------------------------------
 
+    private fun pickRand(list: List<TileType>, x: Int, y: Int, salt: Int): TileType {
+        val i = (WorldGen.rand(x, y, salt) * list.size).toInt().coerceAtMost(list.size - 1)
+        return list[i]
+    }
+
+    private fun anyNeighbor(x: Int, y: Int, test: (Int, Int) -> Boolean): Boolean =
+        test(x - 1, y) || test(x + 1, y) || test(x, y - 1) || test(x, y + 1)
+
+    private fun isDirt(x: Int, y: Int) = getTerrainType(x, y) == TerrainType.DIRT
+
+    private fun isDenseGrassTile(x: Int, y: Int) =
+        getTerrainType(x, y) == TerrainType.GRASS && WorldGen.isDenseGrass(x, y)
     private fun drawPlayer(canvas: Canvas) {
 
         val (worldScreenX, worldScreenY) =
