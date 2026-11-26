@@ -6,14 +6,14 @@ import kotlin.math.abs
 enum class TerrainType {
     GRASS,
     DIRT,
-    WATER
+    WATER,
+    SHALLOW
 }
 
 fun getTerrainType(x: Int, y: Int): TerrainType {
     val h = WorldGen.height(x, y)
-    if (h < 0.38f) {
-        return TerrainType.WATER
-    }
+    if (h < 0.30f) return TerrainType.WATER
+    if (h < 0.38f) return TerrainType.SHALLOW
 
     // 2. Caminho
     val p = WorldGen.pathNoise(x, y)

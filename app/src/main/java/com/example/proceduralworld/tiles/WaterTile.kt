@@ -1,13 +1,4 @@
     package com.example.proceduralworld.tiles
-
-    data class WaterEdges(
-        val up: Boolean,
-        val down: Boolean,
-        val left: Boolean,
-        val right: Boolean
-    )
-
-
     object WaterTileSelector {
 
         fun select(nw: Boolean, ne: Boolean, se: Boolean, sw: Boolean): TileType {

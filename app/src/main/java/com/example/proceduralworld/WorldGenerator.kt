@@ -5,6 +5,7 @@ object WorldGen {
 
     var seed = (1..10).random()
 
+    fun isDenseGrass(x: Int, y: Int): Boolean = forestNoise(x, y) > 0.55f
     private fun hash(x: Int, y: Int): Float {
         var h = x * 374761393 + y * 668265263 + seed * 1274126177
         h = (h xor (h ushr 13)) * 1274126177
@@ -14,6 +15,11 @@ object WorldGen {
 
     private fun smooth(t: Float) = t * t * (3 - 2 * t)
 
+    fun rand(x: Int, y: Int, salt: Int): Float =
+        hash(x + salt * 7919, y - salt * 104729)
+
+    fun forestNoise(x: Int, y: Int): Float =
+        noise(x / 10f + 500f, y / 10f + 500f)
     fun noise(x: Float, y: Float): Float {
         val x0 = floor(x).toInt()
         val y0 = floor(y).toInt()

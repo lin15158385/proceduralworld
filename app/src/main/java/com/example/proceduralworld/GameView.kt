@@ -187,50 +187,55 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         drawPlayer(canvas)
     }
 
+    private val STONE_BASES = listOf(TileType.STONE_BASE_1, TileType.STONE_BASE_2, TileType.STONE_BASE_3)
+    private val STONE_TOPS = listOf(TileType.STONE_WATER_1, TileType.STONE_WATER_2, TileType.STONE_WATER_3)
     private fun drawWorld(canvas: Canvas) {
 
-        // Determinar a região aproximada do mundo visível
         val visibleRange = 20
 
         val startX = floor(playerWorldX).toInt() - visibleRange
         val endX = floor(playerWorldX).toInt() + visibleRange
-
         val startY = floor(playerWorldY).toInt() - visibleRange
         val endY = floor(playerWorldY).toInt() + visibleRange
 
-        // Desenhar tiles de trás para a frente
+        // Passagem 1: chão
+        forEachVisibleTile(startX, endX, startY, endY) { x, y, sx, sy ->
+            if (getTerrainType(x, y) == TerrainType.SHALLOW) {
+                val b = (WorldGen.rand(x, y, 4) * 3).toInt().coerceAtMost(2)
+                val t = (WorldGen.rand(x, y, 5) * 3).toInt().coerceAtMost(2)
+                drawIsoTile(canvas, spriteSheet.getTile(STONE_BASES[b]), sx, sy)
+                drawIsoTile(canvas, spriteSheet.getTile(STONE_TOPS[t]), sx, sy)
+            } else {
+                drawIsoTile(canvas, getTerrainTile(x, y), sx, sy)
+            }
+        }
+
+        // Passagem 2: objetos por cima de todo o chão
+        forEachVisibleTile(startX, endX, startY, endY) { x, y, sx, sy ->
+            getDecoration(x, y)?.let {
+                drawIsoTile(canvas, spriteSheet.getTile(it), sx, sy)
+            }
+        }
+    }
+
+    private inline fun forEachVisibleTile(
+        startX: Int, endX: Int, startY: Int, endY: Int,
+        action: (x: Int, y: Int, sx: Float, sy: Float) -> Unit
+    ) {
         for (sum in startX + startY..endX + endY) {
-
             for (x in startX..endX) {
-
                 val y = sum - x
-
                 if (y !in startY..endY) continue
 
-                val (worldScreenX, worldScreenY) =
-                    worldToScreen(x.toFloat(), y.toFloat())
+                val (wx, wy) = worldToScreen(x.toFloat(), y.toFloat())
+                val sx = wx - cameraX
+                val sy = wy - cameraY
 
-                val screenX = worldScreenX - cameraX
-                val screenY = worldScreenY - cameraY
+                if (sx < -spriteWidth || sx > width + spriteWidth ||
+                    sy < -spriteHeight || sy > height + spriteHeight
+                ) continue
 
-                // Evitar desenhar tiles fora do ecrã
-                if (
-                    screenX < -spriteWidth ||
-                    screenX > width + spriteWidth ||
-                    screenY < -spriteHeight ||
-                    screenY > height + spriteHeight
-                ) {
-                    continue
-                }
-
-                val tile = getTerrainTile(x, y)
-
-                drawIsoTile(
-                    canvas,
-                    tile,
-                    screenX,
-                    screenY
-                )
+                action(x, y, sx, sy)
             }
         }
     }
@@ -259,7 +264,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private fun isWater(x: Int, y: Int): Boolean {
-        return getTerrainType(x, y) == TerrainType.WATER
+        val t = getTerrainType(x, y)
+        return t == TerrainType.WATER || t == TerrainType.SHALLOW
     }
 
     private fun getTerrainTile(x: Int, y: Int): Bitmap {
@@ -272,22 +278,26 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 return spriteSheet.getTile(getWaterTile(x, y))
             }
 
-            TerrainType.DIRT -> {
+            TerrainType.SHALLOW ->
+                return spriteSheet.getTile(TileType.STONE_BASE_1)
 
-                return spriteSheet.getTile(TileType.DIRT_1)
+            TerrainType.DIRT -> {
+                val dirts = listOf(
+                    TileType.DIRT_1, TileType.DIRT_2, TileType.DIRT_3,
+                    TileType.DIRT_4, TileType.DIRT_5, TileType.DIRT_6
+                )
+                val i = (WorldGen.rand(x, y, 6) * dirts.size).toInt().coerceAtMost(dirts.size - 1)
+                return spriteSheet.getTile(dirts[i])
             }
 
             TerrainType.GRASS -> {
-
-                val grassTiles = listOf(
-                    TileType.GRASS_1,
-                    TileType.GRASS_2,
-                    TileType.GRASS_3
-                )
-
-                val index = Math.floorMod(x * 31 + y * 17, grassTiles.size)
-
-                return spriteSheet.getTile(grassTiles[index])
+                val tiles = if (WorldGen.isDenseGrass(x, y)) {
+                    listOf(TileType.GRASS_DENSE_1, TileType.GRASS_DENSE_2, TileType.GRASS_DENSE_3)
+                } else {
+                    listOf(TileType.GRASS_1, TileType.GRASS_2, TileType.GRASS_3)
+                }
+                val i = (WorldGen.rand(x, y, 3) * tiles.size).toInt().coerceAtMost(tiles.size - 1)
+                return spriteSheet.getTile(tiles[i])
             }
         }
     }
@@ -300,7 +310,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             se = !isWater(x + 1, y),
             sw = !isWater(x, y + 1)
         )
-//F-------------------------
+    //DEBUG--------------------------------
 
     private val textPaint = Paint().apply { color = Color.WHITE; textSize = 20f }
 
@@ -320,7 +330,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             canvas.drawText("col $col", left, top + size + 30f, textPaint)
         }
     }
-    //------------------
+    //------------------------------------
 
     private fun drawPlayer(canvas: Canvas) {
 
