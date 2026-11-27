@@ -2,7 +2,7 @@ package com.example.proceduralworld.mobs
 
 enum class MobType {  STAG, BOAR, BADGER }
 
-enum class MobState { IDLE, RUN, BURROW, UNBURROW}
+enum class MobState { IDLE, RUN, BURROW, UNBURROW, TUNNEL }
 
 // Lados no ecrã
 enum class Dir { NE, NW, SE, SW }
@@ -32,7 +32,7 @@ class Mob(val type: MobType, var x: Float, var y: Float) {
     var timer = 0f             // tempo até a IA decidir outra coisa
     var targetX = x
     var targetY = y
-    var hidden = false         // texugo enterrado
+    var stuck = 0f             // segundos encostado a um obstáculo
 
     @JvmName("changeState")
     fun setState(s: MobState) {

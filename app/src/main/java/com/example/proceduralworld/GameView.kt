@@ -199,7 +199,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         // Agrupar mobs por tile
         val byTile = HashMap<Long, MutableList<Mob>>()
         for (m in mobManager.mobs) {
-            if (m.hidden) continue
             val k = tileKey(tileOf(m.x), tileOf(m.y))
             byTile.getOrPut(k) { ArrayList() }.add(m)
         }

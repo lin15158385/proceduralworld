@@ -35,6 +35,7 @@ class MobSprites(private val context: Context) {
         (MobType.BADGER to MobState.RUN) to 9,
         (MobType.BADGER to MobState.BURROW) to 25,
         (MobType.BADGER to MobState.UNBURROW) to 13,
+        (MobType.BADGER to MobState.TUNNEL) to 5,
 
         (MobType.STAG to MobState.IDLE) to 24,
         (MobType.STAG to MobState.RUN) to 10
@@ -50,6 +51,7 @@ class MobSprites(private val context: Context) {
         MobState.RUN -> listOf("run", "walk")
         MobState.BURROW -> listOf("burrow")
         MobState.UNBURROW -> listOf("unburrow")
+        MobState.TUNNEL -> listOf("tunnel")
     }
 
     fun get(type: MobType, state: MobState, dir: Dir): Animation? {
@@ -112,7 +114,7 @@ class MobSprites(private val context: Context) {
         val frames = (0 until count).map {
             Bitmap.createBitmap(sheet, it * frameW, 0, frameW, h)
         }
-        val loop = state == MobState.IDLE || state == MobState.RUN
+        val loop = state == MobState.IDLE || state == MobState.RUN || state == MobState.TUNNEL
         return Animation(
             frames = frames,
             fps = animFps,
