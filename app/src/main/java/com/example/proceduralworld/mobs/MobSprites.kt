@@ -23,7 +23,26 @@ class Animation(
 
 class MobSprites(private val context: Context) {
 
+    private val animFps = 10f
     private val cache = HashMap<String, Animation?>()
+
+    // Número de frames de cada animação (igual nas 4 direções)
+    private val frameCounts: Map<Pair<MobType, MobState>, Int> = mapOf(
+        (MobType.BOAR to MobState.IDLE) to 7,
+        (MobType.BOAR to MobState.RUN) to 4,
+
+        (MobType.BADGER to MobState.IDLE) to 22,
+        (MobType.BADGER to MobState.RUN) to 9,
+        (MobType.BADGER to MobState.BURROW) to 25,
+        (MobType.BADGER to MobState.UNBURROW) to 13,
+
+        (MobType.STAG to MobState.IDLE) to 24,
+        (MobType.STAG to MobState.RUN) to 10
+    )
+
+    // Duração de uma animação, para os estados que têm de acabar
+    fun duration(type: MobType, state: MobState): Float =
+        (frameCounts[type to state] ?: 8) / animFps
 
     // Nomes possíveis do estado nos ficheiros (tenta por ordem)
     private fun animNames(s: MobState): List<String> = when (s) {
@@ -53,33 +72,28 @@ class MobSprites(private val context: Context) {
                 null
             } ?: continue
 
-            return build(sheet, state)
+            Log.d("MobSprites", "$path ${sheet.width}x${sheet.height}")
+            return build(sheet, state, frameCounts[type to state])
         }
 
         Log.w("MobSprites", "Em falta: $mob $state $dir")
         return null
     }
 
-    private fun build(sheet: Bitmap, state: MobState): Animation? {
+    private fun build(sheet: Bitmap, state: MobState, forcedCount: Int?): Animation? {
         val w = sheet.width
         val h = sheet.height
 
         val pixels = IntArray(w * h)
         sheet.getPixels(pixels, 0, w, 0, 0, w, h)
 
-        val colOpaque = BooleanArray(w)
-        for (y in 0 until h) for (x in 0 until w) {
-            if (Color.alpha(pixels[y * w + x]) > 0) colOpaque[x] = true
-        }
+        // Número de frames: o da tabela, ou o detetado se não estiver na tabela
+        val count: Int = forcedCount ?: detectFrameCount(pixels, w, h)
+        if (count < 1) return null
 
-        var runs = 0
-        var inRun = false
-        for (x in 0 until w) {
-            if (colOpaque[x] && !inRun) { runs++; inRun = true }
-            if (!colOpaque[x]) inRun = false
+        if (w % count != 0) {
+            Log.w("MobSprites", "Largura $w não divide por $count frames")
         }
-
-        val count = frameCount(w, runs)
         val frameW = w / count
 
         // Caixa que contém o corpo em todos os frames (posição relativa ao frame)
@@ -100,21 +114,36 @@ class MobSprites(private val context: Context) {
         }
         val loop = state == MobState.IDLE || state == MobState.RUN
         return Animation(
-            frames, fps = 10f, loop = loop,
-            frameW = frameW, frameH = h,
+            frames = frames,
+            fps = animFps,
+            loop = loop,
+            frameW = frameW,
+            frameH = h,
             footX = (minX + maxX + 1) / 2f,
             footY = bottom + 1
         )
     }
 
-    // O número de frames tem de dividir a largura; escolhe o divisor mais próximo
-    private fun frameCount(width: Int, runs: Int): Int {
+    // Só para mobs que ainda não estão na tabela: conta blocos de colunas opacas
+    private fun detectFrameCount(pixels: IntArray, w: Int, h: Int): Int {
+        val colOpaque = BooleanArray(w)
+        for (y in 0 until h) for (x in 0 until w) {
+            if (Color.alpha(pixels[y * w + x]) > 0) colOpaque[x] = true
+        }
+
+        var runs = 0
+        var inRun = false
+        for (x in 0 until w) {
+            if (colOpaque[x] && !inRun) { runs++; inRun = true }
+            if (!colOpaque[x]) inRun = false
+        }
+
         if (runs <= 1) return 1
         for (d in 0..runs) {
             val lo = runs - d
             val hi = runs + d
-            if (lo >= 1 && width % lo == 0) return lo
-            if (width % hi == 0) return hi
+            if (lo >= 1 && w % lo == 0) return lo
+            if (w % hi == 0) return hi
         }
         return 1
     }

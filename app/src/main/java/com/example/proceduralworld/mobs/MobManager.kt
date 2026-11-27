@@ -6,7 +6,10 @@ import com.example.proceduralworld.tiles.*
 import kotlin.math.*
 import kotlin.random.Random
 
-class MobManager(private val canStand: (Float, Float) -> Boolean) {
+class MobManager(
+    private val canStand: (Float, Float) -> Boolean,
+    private val durationOf: (MobType, MobState) -> Float
+) {
 
     val mobs = ArrayList<Mob>()
     private val loadedChunks = HashSet<Long>()
@@ -89,9 +92,13 @@ class MobManager(private val canStand: (Float, Float) -> Boolean) {
                 }
             }
 
-            // Texugo: enterra-se, fica escondido, volta a sair
-            MobState.BURROW -> if (m.animTime >= 0.8f) { m.hidden = true; m.timer = 4f + Random.nextFloat() * 4f; m.state = MobState.IDLE; m.animTime = 0f }
-            MobState.UNBURROW -> if (m.animTime >= 0.8f) { m.setState(MobState.IDLE); m.timer = 2f }
+            MobState.BURROW -> if (m.animTime >= durationOf(m.type, MobState.BURROW)) {
+                m.hidden = true; m.timer = 4f + Random.nextFloat() * 4f
+                m.state = MobState.IDLE; m.animTime = 0f
+            }
+            MobState.UNBURROW -> if (m.animTime >= durationOf(m.type, MobState.UNBURROW)) {
+                m.setState(MobState.IDLE); m.timer = 2f
+            }
 
             else -> m.setState(MobState.IDLE)   // BITE/HOWL/DEATH: ainda não usados
         }

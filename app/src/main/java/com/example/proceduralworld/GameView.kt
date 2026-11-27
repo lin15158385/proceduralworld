@@ -27,8 +27,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     private val spriteSheet = SpriteSheet(context)
     private val mobSprites = MobSprites(context)
-    private val mobManager = MobManager { x, y -> canStand(x, y) }
-
     private var gameThread: Thread? = null
 
     @Volatile
@@ -63,6 +61,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         targetWorldX = playerWorldX
         targetWorldY = playerWorldY
     }
+
+    private val mobManager = MobManager(
+        { x, y -> canStand(x, y) },
+        { t, s -> mobSprites.duration(t, s) }
+    )
 
     // ---------------------------------------------------------------- loop
 
