@@ -9,22 +9,13 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import com.example.proceduralworld.tiles.DIRT_DENSE
-import com.example.proceduralworld.tiles.DRY_DIRT
-import com.example.proceduralworld.tiles.GRASS_DENSE_MIX
-import com.example.proceduralworld.tiles.GRASS_DENSE_TILES
-import com.example.proceduralworld.tiles.GRASS_DIRT
-import com.example.proceduralworld.tiles.GRASS_TILES
-import com.example.proceduralworld.tiles.NORMAL_DIRT
-import com.example.proceduralworld.tiles.REGROWTH
-import com.example.proceduralworld.tiles.STONE_BASES
-import com.example.proceduralworld.tiles.STONE_TOPS
-import com.example.proceduralworld.tiles.TerrainType
-import com.example.proceduralworld.tiles.TileType
-import com.example.proceduralworld.tiles.WET_DIRT
-import com.example.proceduralworld.tiles.WaterTileSelector
-import com.example.proceduralworld.tiles.getTerrainType
+import com.example.proceduralworld.mobs.Mob
+import com.example.proceduralworld.mobs.MobManager
+import com.example.proceduralworld.mobs.MobSprites
+import com.example.proceduralworld.tiles.*
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
@@ -35,68 +26,63 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     private val spriteSheet = SpriteSheet(context)
+    private val mobSprites = MobSprites(context)
+    private val mobManager = MobManager { x, y -> canStand(x, y) }
 
     private var gameThread: Thread? = null
 
     @Volatile
     private var running = false
-
     private var surfaceReady = false
 
-    // Dimensões da projeção isométrica
+    // Projeção isométrica
     private val tileWidth = 64f
     private val tileHeight = 32f
 
-    // Dimensões visuais dos sprites
+    // Tamanho dos sprites no ecrã
     private val spriteWidth = 64f
     private val spriteHeight = 64f
 
-    // Posição do jogador no mundo
+    // Jogador
     private var playerWorldX = 0f
     private var playerWorldY = 0f
-
-    // Destino do jogador
     private var targetWorldX = 0f
     private var targetWorldY = 0f
+    private val playerSpeed = 3f
 
-    // Câmara em coordenadas de ecrã
+    // Câmara
     private var cameraX = 0f
     private var cameraY = 0f
 
-    // Velocidade de movimento
-    private val playerSpeed = 3f
-
     init {
         holder.addCallback(this)
+
+        val (sx, sy) = findSpawn()
+        playerWorldX = sx.toFloat()
+        playerWorldY = sy.toFloat()
+        targetWorldX = playerWorldX
+        targetWorldY = playerWorldY
     }
 
+    // ---------------------------------------------------------------- loop
+
     private fun startGameLoop() {
-
         if (!surfaceReady || running) return
-
         running = true
 
         gameThread = Thread {
-
             var lastTime = System.nanoTime()
 
             while (running) {
-
                 val currentTime = System.nanoTime()
-
-                val deltaTime =
-                    (currentTime - lastTime) / 1_000_000_000f
-
+                val deltaTime = (currentTime - lastTime) / 1_000_000_000f
                 lastTime = currentTime
 
                 update(deltaTime)
 
                 if (holder.surface.isValid) {
-
                     val canvas = holder.lockCanvas()
-
                     if (canvas != null) {
-
                         try {
                             render(canvas)
                         } finally {
@@ -106,102 +92,90 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 }
 
                 val frameTime = System.nanoTime() - currentTime
-
                 val sleepTime = 16_000_000L - frameTime
-
-                if (sleepTime > 0) {
-                    Thread.sleep(sleepTime / 1_000_000L)
-                }
+                if (sleepTime > 0) Thread.sleep(sleepTime / 1_000_000L)
             }
         }
-
         gameThread?.start()
     }
 
     private fun stopGameLoop() {
-
         running = false
-
         try {
             gameThread?.join()
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         }
-
         gameThread = null
     }
-    private fun worldToScreen(
-        worldX: Float,
-        worldY: Float
-    ): Pair<Float, Float> {
 
+    // ---------------------------------------------------------- coordenadas
+
+    private fun worldToScreen(worldX: Float, worldY: Float): Pair<Float, Float> {
         val screenX = (worldX - worldY) * tileWidth / 2f
-
         val screenY = (worldX + worldY) * tileHeight / 2f
-
         return Pair(screenX, screenY)
     }
 
-    private fun screenToWorld(
-        screenX: Float,
-        screenY: Float
-    ): Pair<Float, Float> {
-
-        val worldX =
-            screenX / tileWidth + screenY / tileHeight
-
-        val worldY =
-            screenY / tileHeight - screenX / tileWidth
-
+    private fun screenToWorld(screenX: Float, screenY: Float): Pair<Float, Float> {
+        val worldX = screenX / tileWidth + screenY / tileHeight
+        val worldY = screenY / tileHeight - screenX / tileWidth
         return Pair(worldX, worldY)
     }
+
+    // O tile x cobre [x - 0.5, x + 0.5)
+    private fun canStand(wx: Float, wy: Float): Boolean =
+        isWalkable(floor(wx + 0.5f).toInt(), floor(wy + 0.5f).toInt())
+
+    private fun findSpawn(): Pair<Int, Int> {
+        for (r in 0..30) {
+            for (x in -r..r) for (y in -r..r) {
+                if (maxOf(abs(x), abs(y)) == r && isWalkable(x, y)) return x to y
+            }
+        }
+        return 0 to 0
+    }
+
+    // --------------------------------------------------------------- update
 
     private fun update(deltaTime: Float) {
 
         val dx = targetWorldX - playerWorldX
         val dy = targetWorldY - playerWorldY
-
         val distance = sqrt(dx * dx + dy * dy)
 
         if (distance > 0.05f) {
+            val movement = minOf(playerSpeed * deltaTime, distance)
+            val nx = playerWorldX + (dx / distance) * movement
+            val ny = playerWorldY + (dy / distance) * movement
 
-            val movement = playerSpeed * deltaTime
+            var moved = false
+            if (canStand(nx, playerWorldY)) { playerWorldX = nx; moved = true }
+            if (canStand(playerWorldX, ny)) { playerWorldY = ny; moved = true }
 
-            if (movement >= distance) {
-
-                playerWorldX = targetWorldX
-                playerWorldY = targetWorldY
-
-            } else {
-
-                playerWorldX += (dx / distance) * movement
-                playerWorldY += (dy / distance) * movement
+            if (!moved) {
+                targetWorldX = playerWorldX
+                targetWorldY = playerWorldY
             }
         }
 
-        // Posição projetada do jogador
-        val (playerScreenX, playerScreenY) =
-            worldToScreen(playerWorldX, playerWorldY)
+        mobManager.update(deltaTime, playerWorldX, playerWorldY)
 
-        // Câmara acompanha o jogador
-        cameraX = playerScreenX - width / 2f
-        cameraY = playerScreenY - height / 2f
+        val (px, py) = worldToScreen(playerWorldX, playerWorldY)
+        cameraX = px - width / 2f
+        cameraY = py - height / 2f
     }
 
+    // --------------------------------------------------------------- render
+
     private fun render(canvas: Canvas) {
-
         canvas.drawColor(Color.rgb(20, 25, 35))
-
-        drawWorld(canvas)
-        //drawDebugRaw(canvas)
-
-        drawPlayer(canvas)
+        drawWorld(canvas)   // o jogador e os mobs são desenhados lá dentro
     }
 
     private fun drawWorld(canvas: Canvas) {
 
         val visibleRange = 20
-
         val startX = floor(playerWorldX).toInt() - visibleRange
         val endX = floor(playerWorldX).toInt() + visibleRange
         val startY = floor(playerWorldY).toInt() - visibleRange
@@ -219,13 +193,31 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             }
         }
 
-        // Passagem 2: objetos por cima de todo o chão
+        // Agrupar mobs por tile
+        val byTile = HashMap<Long, MutableList<Mob>>()
+        for (m in mobManager.mobs) {
+            if (m.hidden) continue
+            val k = tileKey(tileOf(m.x), tileOf(m.y))
+            byTile.getOrPut(k) { ArrayList() }.add(m)
+        }
+        val playerKey = tileKey(tileOf(playerWorldX), tileOf(playerWorldY))
+
+        // Passagem 2: objetos, mobs e jogador, de trás para a frente
         forEachVisibleTile(startX, endX, startY, endY) { x, y, sx, sy ->
             getDecoration(x, y)?.let {
                 drawIsoTile(canvas, spriteSheet.getTile(it), sx, sy)
             }
+
+            val key = tileKey(x, y)
+            byTile[key]?.forEach { drawMob(canvas, it) }
+            if (key == playerKey) drawPlayer(canvas)
         }
     }
+
+    private fun tileOf(v: Float): Int = floor(v + 0.5f).toInt()
+
+    private fun tileKey(x: Int, y: Int): Long =
+        (x.toLong() shl 32) xor (y.toLong() and 0xffffffffL)
 
     private inline fun forEachVisibleTile(
         startX: Int, endX: Int, startY: Int, endY: Int,
@@ -249,43 +241,42 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         }
     }
 
-    private fun drawIsoTile(
-        canvas: Canvas,
-        bitmap: Bitmap,
-        screenX: Float,
-        screenY: Float
-    ) {
-
-        // O ponto de referência é o centro inferior do tile
+    private fun drawIsoTile(canvas: Canvas, bitmap: Bitmap, screenX: Float, screenY: Float) {
         val destination = RectF(
             screenX - spriteWidth / 2f,
             screenY - spriteHeight,
             screenX + spriteWidth / 2f,
             screenY
         )
-
-        canvas.drawBitmap(
-            bitmap,
-            null,
-            destination,
-            paint
-        )
+        canvas.drawBitmap(bitmap, null, destination, paint)
     }
+
+    // ------------------------------------------------------------- terreno
 
     private fun isWater(x: Int, y: Int): Boolean {
         val t = getTerrainType(x, y)
         return t == TerrainType.WATER || t == TerrainType.SHALLOW
     }
 
+    private fun isDirt(x: Int, y: Int) = getTerrainType(x, y) == TerrainType.DIRT
+
+    private fun isDenseGrassTile(x: Int, y: Int) =
+        getTerrainType(x, y) == TerrainType.GRASS && WorldGen.isDenseGrass(x, y)
+
+    private fun anyNeighbor(x: Int, y: Int, test: (Int, Int) -> Boolean): Boolean =
+        test(x - 1, y) || test(x + 1, y) || test(x, y - 1) || test(x, y + 1)
+
+    private fun pickRand(list: List<TileType>, x: Int, y: Int, salt: Int): TileType {
+        val i = (WorldGen.rand(x, y, salt) * list.size).toInt().coerceAtMost(list.size - 1)
+        return list[i]
+    }
+
     private fun getTerrainTile(x: Int, y: Int): Bitmap {
 
-        val terrain = getTerrainType(x, y)
+        when (getTerrainType(x, y)) {
 
-        when (terrain) {
-
-            TerrainType.WATER -> {
+            TerrainType.WATER ->
                 return spriteSheet.getTile(getWaterTile(x, y))
-            }
 
             TerrainType.SHALLOW ->
                 return spriteSheet.getTile(TileType.STONE_BASE_1)
@@ -294,18 +285,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 val h = WorldGen.height(x, y)
 
                 // Faixa de transição entre terra molhada e terra normal
-                if (h in 0.40f..0.50f && WorldGen.rand(x, y, 9) < 0.75f) {
-                    val t = (h - 0.40f) / 0.10f                      // 0..1
+                if (h in 0.40f..0.45f && WorldGen.rand(x, y, 9) < 0.75f) {
+                    val t = (h - 0.40f) / 0.05f                      // 0..1
                     val stage = (t * REGROWTH.size).toInt().coerceIn(0, REGROWTH.size - 1)
-                    // pequeno desvio aleatório para não ficar em anéis perfeitos
                     val jitter = if (WorldGen.rand(x, y, 10) < 0.3f) 1 else 0
                     val i = (stage + jitter).coerceAtMost(REGROWTH.size - 1)
                     return spriteSheet.getTile(REGROWTH[i])
                 }
 
                 val list = when {
-                    h < 0.44f -> WET_DIRT
-                    h > 0.58f -> DRY_DIRT
+                    h < 0.43f -> WET_DIRT
+                    h > 0.56f -> DRY_DIRT
                     else -> NORMAL_DIRT
                 }
                 return spriteSheet.getTile(pickRand(list, x, y, 6))
@@ -314,10 +304,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             TerrainType.GRASS -> {
                 val dense = WorldGen.isDenseGrass(x, y)
                 val tile = when {
-                    // Relva junto a terra
                     anyNeighbor(x, y, ::isDirt) ->
                         pickRand(if (dense) DIRT_DENSE else GRASS_DIRT, x, y, 7)
-                    // Relva normal junto a relva densa
                     !dense && anyNeighbor(x, y, ::isDenseGrassTile) ->
                         pickRand(GRASS_DENSE_MIX, x, y, 8)
                     dense -> pickRand(GRASS_DENSE_TILES, x, y, 3)
@@ -328,7 +316,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
         }
     }
 
-
     private fun getWaterTile(x: Int, y: Int): TileType =
         WaterTileSelector.select(
             nw = !isWater(x - 1, y),
@@ -336,107 +323,69 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
             se = !isWater(x + 1, y),
             sw = !isWater(x, y + 1)
         )
-    //DEBUG--------------------------------
 
-    private val textPaint = Paint().apply { color = Color.WHITE; textSize = 20f }
+    // ---------------------------------------------------- jogador e mobs
 
-
-    private fun drawDebugRaw(canvas: Canvas) {
-        val size = 128f
-        textPaint.textSize = 28f
-        for (col in 0..10) {
-            val left = 20f + (col % 5) * (size + 20f)
-            val top = 40f + (col / 5) * (size + 70f)
-            canvas.drawBitmap(
-                spriteSheet.getTile(col, 10),
-                null,
-                RectF(left, top, left + size, top + size),
-                paint
-            )
-            canvas.drawText("col $col", left, top + size + 30f, textPaint)
-        }
-    }
-    //------------------------------------
-
-    private fun pickRand(list: List<TileType>, x: Int, y: Int, salt: Int): TileType {
-        val i = (WorldGen.rand(x, y, salt) * list.size).toInt().coerceAtMost(list.size - 1)
-        return list[i]
-    }
-
-    private fun anyNeighbor(x: Int, y: Int, test: (Int, Int) -> Boolean): Boolean =
-        test(x - 1, y) || test(x + 1, y) || test(x, y - 1) || test(x, y + 1)
-
-    private fun isDirt(x: Int, y: Int) = getTerrainType(x, y) == TerrainType.DIRT
-
-    private fun isDenseGrassTile(x: Int, y: Int) =
-        getTerrainType(x, y) == TerrainType.GRASS && WorldGen.isDenseGrass(x, y)
     private fun drawPlayer(canvas: Canvas) {
-
-        val (worldScreenX, worldScreenY) =
-            worldToScreen(playerWorldX, playerWorldY)
-
-        val screenX = worldScreenX - cameraX
-        val screenY = worldScreenY - cameraY
+        val (wx, wy) = worldToScreen(playerWorldX, playerWorldY)
+        val sx = wx - cameraX
+        val sy = wy - cameraY - tileHeight / 2f   // centro do losango
 
         paint.color = Color.BLUE
-
-        canvas.drawCircle(
-            screenX,
-            screenY - 10f,
-            12f,
-            paint
-        )
+        canvas.drawCircle(sx, sy - 10f, 12f, paint)
     }
 
+    private fun drawMob(canvas: Canvas, m: Mob) {
+        val (wx, wy) = worldToScreen(m.x, m.y)
+        val sx = wx - cameraX
+        val sy = wy - cameraY - tileHeight / 2f
+
+        val anim = mobSprites.get(m.type, m.state, m.dir)
+        if (anim != null) {
+            val s = 2f
+            val left = sx - anim.footX * s
+            val top = sy - anim.footY * s
+            canvas.drawBitmap(
+                anim.frameAt(m.animTime), null,
+                RectF(left, top, left + anim.frameW * s, top + anim.frameH * s),
+                paint
+            )
+        } else {
+            paint.color = Color.RED
+            canvas.drawCircle(sx, sy - 10f, 10f, paint)
+        }
+        paint.color = Color.YELLOW
+        canvas.drawCircle(sx, sy, 3f, paint)
+    }
+
+    // --------------------------------------------------------------- input
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-
         if (event.action == MotionEvent.ACTION_DOWN) {
-
-            // Coordenadas relativas à câmara
             val worldScreenX = event.x + cameraX
-            val worldScreenY = event.y + cameraY
+            val worldScreenY = event.y + cameraY + tileHeight / 2f
 
-            // Converter para coordenadas do mundo
-            val (worldX, worldY) =
-                screenToWorld(worldScreenX, worldScreenY)
-
+            val (worldX, worldY) = screenToWorld(worldScreenX, worldScreenY)
             targetWorldX = worldX
             targetWorldY = worldY
-
-            return true
         }
-
         return true
     }
 
+    // ------------------------------------------------------------ surface
+
     override fun surfaceCreated(holder: SurfaceHolder) {
-
         surfaceReady = true
-
         startGameLoop()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-
         surfaceReady = false
-
         stopGameLoop()
     }
 
-    override fun surfaceChanged(
-        holder: SurfaceHolder,
-        format: Int,
-        width: Int,
-        height: Int
-    ) {
-    }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
-    fun pauseGame() {
-        stopGameLoop()
-    }
-
-    fun resumeGame() {
-        startGameLoop()
-    }
+    fun pauseGame() = stopGameLoop()
+    fun resumeGame() = startGameLoop()
 }

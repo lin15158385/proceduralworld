@@ -32,6 +32,8 @@ enum class TileType(val column: Int, val row: Int) {
     GRASS_DENSE_2(1, 3),
     GRASS_DENSE_3(2, 3),
 
+    GRASS_DENSE_4(7, 3),
+
     // Relva a voltar a crescer sobre terra (estágios 1 a 8)
     REGROW_1(3, 2),
     REGROW_2(4, 2),
