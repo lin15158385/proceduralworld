@@ -2,6 +2,7 @@ package com.example.proceduralworld.mobs
 
 import com.example.proceduralworld.WorldGen
 import com.example.proceduralworld.isWalkable
+import com.example.proceduralworld.save.MobSave
 import com.example.proceduralworld.tiles.*
 import kotlin.math.*
 import kotlin.random.Random
@@ -164,5 +165,26 @@ class MobManager(
             }
         }
         m.timer = 1f   // nada encontrado, tenta mais tarde
+    }
+
+    fun snapshot(): List<MobSave> =
+        mobs.map { MobSave(it.type.name, it.x, it.y, it.dir.name) }
+
+    fun restore(saved: List<MobSave>, px: Float, py: Float) {
+        mobs.clear()
+        for (s in saved) {
+            val type = runCatching { MobType.valueOf(s.type) }.getOrNull() ?: continue
+            val m = Mob(type, s.x, s.y)
+            m.dir = runCatching { Dir.valueOf(s.dir) }.getOrDefault(Dir.SE)
+            m.timer = 1f + Random.nextFloat() * 3f
+            mobs.add(m)
+        }
+
+        // Marca os chunks à volta como já gerados, para não nascerem mobs duplicados
+        val pcx = floor(px / chunkSize).toInt()
+        val pcy = floor(py / chunkSize).toInt()
+        for (cx in pcx - loadRadius..pcx + loadRadius)
+            for (cy in pcy - loadRadius..pcy + loadRadius)
+                loadedChunks.add(key(cx, cy))
     }
 }

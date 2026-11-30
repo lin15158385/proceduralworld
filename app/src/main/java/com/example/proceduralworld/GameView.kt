@@ -12,13 +12,18 @@ import android.view.SurfaceView
 import com.example.proceduralworld.mobs.Mob
 import com.example.proceduralworld.mobs.MobManager
 import com.example.proceduralworld.mobs.MobSprites
+import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.tiles.*
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+class GameView(context: Context, private val save: SaveData) :
+    SurfaceView(context), SurfaceHolder.Callback {
+
+    var onAutoSave: ((SaveData) -> Unit)? = null
+    private var autoSaveTimer = 0f
 
     private val paint = Paint().apply {
         isAntiAlias = false
@@ -52,20 +57,30 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var cameraX = 0f
     private var cameraY = 0f
 
-    init {
-        holder.addCallback(this)
-
-        val (sx, sy) = findSpawn()
-        playerWorldX = sx.toFloat()
-        playerWorldY = sy.toFloat()
-        targetWorldX = playerWorldX
-        targetWorldY = playerWorldY
-    }
-
     private val mobManager = MobManager(
         { x, y -> canStand(x, y) },
         { t, s -> mobSprites.duration(t, s) }
     )
+
+    init {
+        holder.addCallback(this)
+
+        val sx = save.playerX
+        val sy = save.playerY
+        if (sx != null && sy != null && canStand(sx, sy)) {
+            playerWorldX = sx
+            playerWorldY = sy
+        } else {
+            val (fx, fy) = findSpawn()
+            playerWorldX = fx.toFloat()
+            playerWorldY = fy.toFloat()
+        }
+        targetWorldX = playerWorldX
+        targetWorldY = playerWorldY
+
+        save.mobs?.let { mobManager.restore(it, playerWorldX, playerWorldY) }
+    }
+
 
     // ---------------------------------------------------------------- loop
 
@@ -164,10 +179,23 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
         mobManager.update(deltaTime, playerWorldX, playerWorldY)
 
+        autoSaveTimer += deltaTime
+        if (autoSaveTimer >= 30f) {
+            autoSaveTimer = 0f
+            onAutoSave?.invoke(snapshot())
+        }
+
         val (px, py) = worldToScreen(playerWorldX, playerWorldY)
         cameraX = px - width / 2f
         cameraY = py - height / 2f
     }
+
+    fun snapshot() = SaveData(
+        seed = WorldGen.seed,
+        playerX = playerWorldX,
+        playerY = playerWorldY,
+        mobs = mobManager.snapshot()
+    )
 
     // --------------------------------------------------------------- render
 

@@ -21,7 +21,7 @@ fun getDecoration(x: Int, y: Int): TileType? {
         TerrainType.GRASS -> {
             when {
                 // Árvores só dentro da relva densa, e espaçadas
-                WorldGen.isDenseGrass(x, y) && r < 0.10f -> pick(v, TREES)
+                WorldGen.isDenseGrass(x, y) && r < 0.115f -> pick(v, TREES)
                 r < 0.03f -> pick(v, BUSHES)
                 r < 0.07f -> pick(v, FLOWERS)
                 else -> null
