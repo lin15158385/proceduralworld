@@ -1,9 +1,8 @@
 package com.example.proceduralworld.mobs
 
 import com.example.proceduralworld.WorldGen
-import com.example.proceduralworld.isWalkable
+import com.example.proceduralworld.tiles.isWalkable
 import com.example.proceduralworld.save.MobSave
-import com.example.proceduralworld.tiles.*
 import kotlin.math.*
 import kotlin.random.Random
 

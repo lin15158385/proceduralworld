@@ -116,7 +116,7 @@ class LoginActivity : Activity() {
     }
 
     private fun openGame() {
-        startActivity(Intent(this, MainActivity::class.java))
+        startActivity(Intent(this, WorldMenuActivity::class.java))
         finish()
     }
 

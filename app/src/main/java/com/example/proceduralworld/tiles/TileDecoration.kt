@@ -1,15 +1,6 @@
-package com.example.proceduralworld
+package com.example.proceduralworld.tiles
 
-import androidx.compose.remote.creation.compose.state.rand
-import com.example.proceduralworld.tiles.BUSHES
-import com.example.proceduralworld.tiles.FLOWERS
-import com.example.proceduralworld.tiles.ROCKS_DIRT
-import com.example.proceduralworld.tiles.ROCKS_STONE
-import com.example.proceduralworld.tiles.ROCKS_WATER
-import com.example.proceduralworld.tiles.TREES
-import com.example.proceduralworld.tiles.TerrainType
-import com.example.proceduralworld.tiles.TileType
-import com.example.proceduralworld.tiles.getTerrainType
+import com.example.proceduralworld.WorldGen
 
 fun getDecoration(x: Int, y: Int): TileType? {
 

@@ -16,7 +16,6 @@ import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.tiles.*
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 class GameView(context: Context, private val save: SaveData) :
@@ -61,6 +60,8 @@ class GameView(context: Context, private val save: SaveData) :
         { x, y -> canStand(x, y) },
         { t, s -> mobSprites.duration(t, s) }
     )
+
+    private val menuButton = RectF(20f, 20f, 220f, 100f)
 
     init {
         holder.addCallback(this)
@@ -201,9 +202,27 @@ class GameView(context: Context, private val save: SaveData) :
 
     private fun render(canvas: Canvas) {
         canvas.drawColor(Color.rgb(20, 25, 35))
-        drawWorld(canvas)   // o jogador e os mobs são desenhados lá dentro
+        drawWorld(canvas)
+        drawMenuButton(canvas)
     }
 
+    private fun drawMenuButton(canvas: Canvas) {
+        paint.color = Color.rgb(50, 60, 75)
+        canvas.drawRoundRect(menuButton, 12f, 12f, paint)
+
+        paint.color = Color.WHITE
+        paint.textSize = 28f
+        paint.textAlign = Paint.Align.CENTER
+
+        canvas.drawText(
+            "Menu",
+            menuButton.centerX(),
+            menuButton.centerY() + 10f,
+            paint
+        )
+
+        paint.textAlign = Paint.Align.LEFT
+    }
     private fun drawWorld(canvas: Canvas) {
 
         val visibleRange = 20
@@ -392,6 +411,19 @@ class GameView(context: Context, private val save: SaveData) :
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
+            android.util.Log.d("GAME_MENU", "Botão Menu clicado!")
+            // Botão Menu
+            if (menuButton.contains(event.x, event.y)) {
+                context.startActivity(
+                    android.content.Intent(
+                        context,
+                        WorldMenuActivity::class.java
+                    )
+                )
+                return true
+            }
+
+            // Movimento do jogador
             val worldScreenX = event.x + cameraX
             val worldScreenY = event.y + cameraY + tileHeight / 2f
 
@@ -399,6 +431,7 @@ class GameView(context: Context, private val save: SaveData) :
             targetWorldX = worldX
             targetWorldY = worldY
         }
+
         return true
     }
 

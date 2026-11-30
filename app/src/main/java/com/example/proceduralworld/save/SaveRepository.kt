@@ -21,6 +21,42 @@ object SaveRepository {
         doc(uid).set(data, SetOptions.merge()).addOnCompleteListener { onDone() }
     }
 
+    fun createWorld(
+        uid: String,
+        onDone: () -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        val newSeed = Random.nextInt()
+
+        val data = mapOf(
+            "seed" to newSeed,
+            "save" to FieldValue.delete(),
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+
+        doc(uid).set(data, SetOptions.merge())
+            .addOnSuccessListener {
+                onDone()
+            }
+            .addOnFailureListener {
+                onError(it)
+            }
+    }
+
+    fun hasWorld(
+        uid: String,
+        onResult: (Boolean) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        doc(uid).get()
+            .addOnSuccessListener { snap ->
+                val seed = snap.get("seed") as? Number
+                onResult(seed != null)
+            }
+            .addOnFailureListener {
+                onError(it)
+            }
+    }
     @Suppress("UNCHECKED_CAST")
     fun load(uid: String, onResult: (SaveData) -> Unit, onError: (Exception) -> Unit) {
         doc(uid).get()
