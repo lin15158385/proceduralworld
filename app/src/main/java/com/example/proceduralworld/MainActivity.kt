@@ -1,3 +1,4 @@
+
 package com.example.proceduralworld
 
 import android.app.Activity
@@ -14,6 +15,7 @@ class MainActivity : Activity() {
 
     private var gameView: GameView? = null
     private var uid: String? = null
+    private var worldId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,23 +26,38 @@ class MainActivity : Activity() {
             finish()
             return
         }
+
         uid = user.uid
+        worldId = intent.getStringExtra("worldId")
+
+        if (worldId == null) {
+            startActivity(Intent(this, WorldMenuActivity::class.java))
+            finish()
+            return
+        }
+
         loadAndStart()
     }
 
     private fun loadAndStart() {
         val id = uid ?: return
+        val world = worldId ?: return
+
         val msg = TextView(this).apply {
             text = "A carregar o teu mundo..."
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(20, 25, 35))
             gravity = Gravity.CENTER
         }
+
         setContentView(msg)
 
         SaveRepository.load(
             id,
-            onResult = { data -> startGame(id, data) },
+            world,
+            onResult = { data ->
+                startGame(id, data)
+            },
             onError = {
                 msg.text = "Não foi possível carregar:\n${it.localizedMessage}\n\nToca para tentar de novo"
                 msg.setOnClickListener { loadAndStart() }
@@ -49,19 +66,32 @@ class MainActivity : Activity() {
     }
 
     private fun startGame(id: String, data: SaveData) {
-        WorldGen.seed = data.seed              // antes de criar o GameView
+        WorldGen.seed = data.seed
 
         val view = GameView(this, data)
-        view.onAutoSave = { snapshot -> SaveRepository.save(id, snapshot) }
+
+        view.onAutoSave = { snapshot ->
+            worldId?.let { world ->
+                SaveRepository.save(id, world, snapshot)
+            }
+        }
+
         gameView = view
         setContentView(view)
     }
 
     override fun onPause() {
         super.onPause()
+
         val view = gameView ?: return
-        view.pauseGame()                        // pára o loop antes de ler o estado
-        uid?.let { SaveRepository.save(it, view.snapshot()) }
+        view.pauseGame()
+
+        val id = uid
+        val world = worldId
+
+        if (id != null && world != null) {
+            SaveRepository.save(id, world, view.snapshot())
+        }
     }
 
     override fun onResume() {
@@ -69,12 +99,18 @@ class MainActivity : Activity() {
         gameView?.resumeGame()
     }
 
-    // Para ligar a um botão mais tarde
     fun logout() {
-        gameView?.let { v ->
-            v.pauseGame()
-            uid?.let { SaveRepository.save(it, v.snapshot()) }
+        gameView?.let { view ->
+            view.pauseGame()
+
+            val id = uid
+            val world = worldId
+
+            if (id != null && world != null) {
+                SaveRepository.save(id, world, view.snapshot())
+            }
         }
+
         FirebaseAuth.getInstance().signOut()
         startActivity(Intent(this, LoginActivity::class.java))
         finish()

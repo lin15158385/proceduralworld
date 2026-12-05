@@ -1,6 +1,8 @@
+
 package com.example.proceduralworld
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -9,18 +11,20 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.proceduralworld.save.SaveRepository
+import com.example.proceduralworld.save.WorldInfo
 import com.google.firebase.auth.FirebaseAuth
 
 class WorldMenuActivity : Activity() {
 
     private val auth by lazy { FirebaseAuth.getInstance() }
 
+    private lateinit var root: LinearLayout
+    private lateinit var worldsContainer: LinearLayout
     private lateinit var createBtn: Button
-    private lateinit var continueBtn: Button
-
     private lateinit var logoutBtn: Button
     private lateinit var status: TextView
 
@@ -29,7 +33,7 @@ class WorldMenuActivity : Activity() {
 
         val pad = dp(24)
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
@@ -53,126 +57,179 @@ class WorldMenuActivity : Activity() {
         }
 
         val subtitle = TextView(this).apply {
-            text = "Escolhe o teu mundo"
-            textSize = 16f
+            text = "Os meus mundos"
+            textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
         }
 
-        createBtn = Button(this).apply {
-            text = "Criar Mundo"
-            setOnClickListener {
-                createWorld()
-            }
-        }
-
-        continueBtn = Button(this).apply {
-            text = "Continuar Mundo"
-            isEnabled = false
-
-            setOnClickListener {
-                continueWorld()
-            }
-        }
-
-        logoutBtn = Button(this).apply {
-            text = "Sair"
-
-            setOnClickListener {
-                logout()
-            }
+        worldsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
         status = TextView(this).apply {
             gravity = Gravity.CENTER
             textSize = 14f
-            setTextColor(Color.rgb(255, 120, 120))
+            setTextColor(Color.LTGRAY)
+        }
+
+        createBtn = Button(this).apply {
+            text = "Criar novo mundo"
+            setOnClickListener { showCreateWorldDialog() }
+        }
+
+        logoutBtn = Button(this).apply {
+            text = "Terminar sessão"
+            setOnClickListener { logout() }
         }
 
         add(title)
         add(subtitle)
-        add(createBtn)
-        add(continueBtn)
-        add(logoutBtn)
+        add(worldsContainer)
         add(status)
+        add(createBtn)
+        add(logoutBtn)
 
         setContentView(root)
 
-        checkWorld()
+        loadWorlds()
+    }
+
+    private fun loadWorlds() {
+        val uid = auth.currentUser?.uid ?: return
+
+        status.text = "A carregar mundos..."
+        createBtn.isEnabled = false
+
+        SaveRepository.getWorlds(
+            uid,
+            onResult = { worlds ->
+                worldsContainer.removeAllViews()
+
+                if (worlds.isEmpty()) {
+                    status.text = "Ainda não tens mundos."
+                } else {
+                    status.text = "Tens ${worlds.size} mundo(s)."
+
+                    worlds.forEach { world ->
+                        addWorldButton(world)
+                    }
+                }
+
+                createBtn.isEnabled = true
+            },
+            onError = {
+                status.text = "Erro ao carregar mundos: ${it.localizedMessage}"
+                createBtn.isEnabled = true
+            }
+        )
+    }
+
+    private fun addWorldButton(world: WorldInfo) {
+        val button = Button(this).apply {
+            text = "${world.name}\nSeed: ${world.seed}"
+            isAllCaps = false
+            setOnClickListener {
+                openGame(world.id)
+            }
+        }
+
+        worldsContainer.addView(
+            button,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            }
+        )
+    }
+
+    private fun showCreateWorldDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+
+        val nameInput = EditText(this).apply {
+            hint = "Nome do mundo"
+        }
+
+        val seedInput = EditText(this).apply {
+            hint = "Seed (vazio = aleatória)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+        }
+
+        layout.addView(nameInput)
+        layout.addView(seedInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Criar mundo")
+            .setView(layout)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Criar", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener {
+
+                            val name = nameInput.text.toString().trim()
+                            val seedText = seedInput.text.toString().trim()
+
+                            if (name.isBlank()) {
+                                nameInput.error = "Introduz um nome"
+                                return@setOnClickListener
+                            }
+
+                            val manualSeed = if (seedText.isBlank()) {
+                                null
+                            } else {
+                                seedText.toIntOrNull()
+                            }
+
+                            if (seedText.isNotBlank() && manualSeed == null) {
+                                seedInput.error = "Seed inválida"
+                                return@setOnClickListener
+                            }
+
+                            dialog.dismiss()
+                            createWorld(name, manualSeed)
+                        }
+                }
+
+                dialog.show()
+            }
+    }
+
+    private fun createWorld(name: String, seed: Int?) {
+        val uid = auth.currentUser?.uid ?: return
+
+        createBtn.isEnabled = false
+        status.text = "A criar mundo..."
+
+        SaveRepository.createWorld(
+            uid = uid,
+            name = name,
+            manualSeed = seed,
+            onDone = { world ->
+                openGame(world.id)
+            },
+            onError = {
+                status.text = "Erro ao criar mundo: ${it.localizedMessage}"
+                createBtn.isEnabled = true
+            }
+        )
+    }
+
+    private fun openGame(worldId: String) {
+        val intent = Intent(this, MainActivity::class.java)
+        intent.putExtra("worldId", worldId)
+        startActivity(intent)
+        finish()
     }
 
     private fun logout() {
         auth.signOut()
-
         startActivity(Intent(this, LoginActivity::class.java))
-        finish()
-    }
-    private fun checkWorld() {
-        val uid = auth.currentUser?.uid ?: return
-
-        continueBtn.isEnabled = false
-        status.text = "A verificar mundo..."
-
-        SaveRepository.hasWorld(
-            uid,
-            onResult = { exists ->
-                continueBtn.isEnabled = exists
-
-                status.text = if (exists) {
-                    "Existe um mundo guardado."
-                } else {
-                    "Ainda não tens nenhum mundo."
-                }
-            },
-            onError = {
-                status.text = "Erro ao verificar mundo."
-            }
-        )
-    }
-
-    private fun createWorld() {
-        val uid = auth.currentUser?.uid ?: return
-
-        setBusy(true)
-        status.text = "A criar mundo..."
-
-        SaveRepository.createWorld(
-            uid,
-            onDone = {
-                openGame()
-            },
-            onError = {
-                setBusy(false)
-                status.text = "Erro ao criar mundo: ${it.localizedMessage}"
-            }
-        )
-    }
-
-    private fun continueWorld() {
-        val uid = auth.currentUser?.uid ?: return
-
-        setBusy(true)
-        status.text = "A carregar mundo..."
-
-        SaveRepository.load(
-            uid,
-            onResult = {
-                openGame()
-            },
-            onError = {
-                setBusy(false)
-                status.text = "Erro ao carregar mundo: ${it.localizedMessage}"
-            }
-        )
-    }
-
-    private fun setBusy(busy: Boolean) {
-        createBtn.isEnabled = !busy
-        continueBtn.isEnabled = !busy
-    }
-
-    private fun openGame() {
-        startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 

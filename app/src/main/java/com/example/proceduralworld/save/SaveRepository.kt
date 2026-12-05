@@ -1,94 +1,136 @@
+
 package com.example.proceduralworld.save
 
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
 import kotlin.random.Random
 
 object SaveRepository {
 
     private val db get() = FirebaseFirestore.getInstance()
-    private fun doc(uid: String) = db.collection("players").document(uid)
 
-    // Registo do jogador + a sua seed
-    fun createProfile(uid: String, email: String, username: String, onDone: () -> Unit) {
+    private fun playerDoc(uid: String) =
+        db.collection("players").document(uid)
+
+    private fun worlds(uid: String) =
+        playerDoc(uid).collection("worlds")
+
+    // Registo do jogador
+    fun createProfile(
+        uid: String,
+        email: String,
+        username: String,
+        onDone: () -> Unit
+    ) {
         val data = mapOf(
             "email" to email,
             "username" to username,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "seed" to Random.nextInt()
-        )
-        doc(uid).set(data, SetOptions.merge()).addOnCompleteListener { onDone() }
-    }
-
-    fun createWorld(
-        uid: String,
-        onDone: () -> Unit,
-        onError: (Exception) -> Unit
-    ) {
-        val newSeed = Random.nextInt()
-
-        val data = mapOf(
-            "seed" to newSeed,
-            "save" to FieldValue.delete(),
             "createdAt" to FieldValue.serverTimestamp()
         )
 
-        doc(uid).set(data, SetOptions.merge())
-            .addOnSuccessListener {
-                onDone()
-            }
-            .addOnFailureListener {
-                onError(it)
-            }
+        playerDoc(uid).set(data)
+            .addOnSuccessListener { onDone() }
     }
 
-    fun hasWorld(
+    // Criar mundo com seed aleatória ou manual
+    fun createWorld(
         uid: String,
-        onResult: (Boolean) -> Unit,
+        name: String,
+        manualSeed: Int? = null,
+        onDone: (WorldInfo) -> Unit,
         onError: (Exception) -> Unit
     ) {
-        doc(uid).get()
-            .addOnSuccessListener { snap ->
-                val seed = snap.get("seed") as? Number
-                onResult(seed != null)
+        val newSeed = manualSeed ?: Random.nextInt()
+
+        val worldRef = worlds(uid).document()
+
+        val data = mapOf(
+            "name" to name,
+            "seed" to newSeed,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+
+        worldRef.set(data)
+            .addOnSuccessListener {
+                onDone(WorldInfo(worldRef.id, name, newSeed))
             }
-            .addOnFailureListener {
-                onError(it)
-            }
+            .addOnFailureListener { onError(it) }
     }
+
+    // Obter todos os mundos do jogador
+    fun getWorlds(
+        uid: String,
+        onResult: (List<WorldInfo>) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        worlds(uid).get()
+            .addOnSuccessListener { snapshot ->
+                val result = snapshot.documents.mapNotNull { doc ->
+                    val seed = (doc.get("seed") as? Number)?.toInt()
+                        ?: return@mapNotNull null
+
+                    WorldInfo(
+                        id = doc.id,
+                        name = doc.getString("name") ?: "Mundo",
+                        seed = seed
+                    )
+                }
+
+                onResult(result)
+            }
+            .addOnFailureListener { onError(it) }
+    }
+
+    // Carregar um mundo específico
     @Suppress("UNCHECKED_CAST")
-    fun load(uid: String, onResult: (SaveData) -> Unit, onError: (Exception) -> Unit) {
-        doc(uid).get()
+    fun load(
+        uid: String,
+        worldId: String,
+        onResult: (SaveData) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        worlds(uid).document(worldId).get()
             .addOnSuccessListener { snap ->
+
                 val seed = (snap.get("seed") as? Number)?.toInt()
-                if (seed == null) {
-                    // Conta sem perfil (registo interrompido): cria a seed agora
-                    val s = Random.nextInt()
-                    doc(uid).set(mapOf("seed" to s), SetOptions.merge())
-                    onResult(SaveData(s))
+
+                if (!snap.exists() || seed == null) {
+                    onError(Exception("Mundo não encontrado."))
                     return@addOnSuccessListener
                 }
 
                 val save = snap.get("save") as? Map<String, Any?>
+
                 val px = (save?.get("playerX") as? Number)?.toFloat()
                 val py = (save?.get("playerY") as? Number)?.toFloat()
-                val mobs = (save?.get("mobs") as? List<Map<String, Any?>>)?.mapNotNull { m ->
-                    MobSave(
-                        type = m["type"] as? String ?: return@mapNotNull null,
-                        x = (m["x"] as? Number)?.toFloat() ?: return@mapNotNull null,
-                        y = (m["y"] as? Number)?.toFloat() ?: return@mapNotNull null,
-                        dir = m["dir"] as? String ?: "SE"
-                    )
-                }
+
+                val mobs = (save?.get("mobs") as? List<Map<String, Any?>>)
+                    ?.mapNotNull { m ->
+                        MobSave(
+                            type = m["type"] as? String
+                                ?: return@mapNotNull null,
+                            x = (m["x"] as? Number)?.toFloat()
+                                ?: return@mapNotNull null,
+                            y = (m["y"] as? Number)?.toFloat()
+                                ?: return@mapNotNull null,
+                            dir = m["dir"] as? String ?: "SE"
+                        )
+                    }
+
                 onResult(SaveData(seed, px, py, mobs))
             }
             .addOnFailureListener { onError(it) }
     }
 
-    fun save(uid: String, data: SaveData) {
+    // Guardar progresso num mundo específico
+    fun save(
+        uid: String,
+        worldId: String,
+        data: SaveData
+    ) {
         val px = data.playerX ?: return
         val py = data.playerY ?: return
+
         val payload = mapOf(
             "save" to mapOf(
                 "playerX" to px.toDouble(),
@@ -104,6 +146,27 @@ object SaveRepository {
                 "savedAt" to FieldValue.serverTimestamp()
             )
         )
-        doc(uid).set(payload, SetOptions.merge())
+
+        worlds(uid).document(worldId)
+            .update(payload)
+    }
+
+    // Apagar um mundo
+    fun deleteWorld(
+        uid: String,
+        worldId: String,
+        onDone: () -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        worlds(uid).document(worldId).delete()
+            .addOnSuccessListener { onDone() }
+            .addOnFailureListener { onError(it) }
     }
 }
+
+// Informação resumida de cada mundo
+data class WorldInfo(
+    val id: String,
+    val name: String,
+    val seed: Int
+)
