@@ -1,7 +1,6 @@
 
 package com.example.proceduralworld
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -14,13 +13,18 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.example.proceduralworld.save.SaveRepository
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.proceduralworld.save.WorldInfo
-import com.google.firebase.auth.FirebaseAuth
+import com.example.proceduralworld.viewmodel.WorldMenuViewModel
+import kotlinx.coroutines.launch
 
-class WorldMenuActivity : Activity() {
+class WorldMenuActivity : ComponentActivity() {
 
-    private val auth by lazy { FirebaseAuth.getInstance() }
+    private lateinit var viewModel: WorldMenuViewModel
 
     private lateinit var root: LinearLayout
     private lateinit var worldsContainer: LinearLayout
@@ -30,6 +34,8 @@ class WorldMenuActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        viewModel = ViewModelProvider(this)[WorldMenuViewModel::class.java]
 
         val pad = dp(24)
 
@@ -80,7 +86,7 @@ class WorldMenuActivity : Activity() {
 
         logoutBtn = Button(this).apply {
             text = "Terminar sessão"
-            setOnClickListener { logout() }
+            setOnClickListener { viewModel.logout() }
         }
 
         add(title)
@@ -92,38 +98,45 @@ class WorldMenuActivity : Activity() {
 
         setContentView(root)
 
-        loadWorlds()
+        observeViewModel()
+        viewModel.loadWorlds()
     }
 
-    private fun loadWorlds() {
-        val uid = auth.currentUser?.uid ?: return
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
 
-        status.text = "A carregar mundos..."
-        createBtn.isEnabled = false
+                    status.text = state.status
 
-        SaveRepository.getWorlds(
-            uid,
-            onResult = { worlds ->
-                worldsContainer.removeAllViews()
+                    createBtn.isEnabled =
+                        !state.isLoading && !state.isCreating
 
-                if (worlds.isEmpty()) {
-                    status.text = "Ainda não tens mundos."
-                } else {
-                    status.text = "Tens ${worlds.size} mundo(s)."
+                    if (state.worlds != displayedWorlds) {
+                        displayedWorlds = state.worlds
+                        worldsContainer.removeAllViews()
 
-                    worlds.forEach { world ->
-                        addWorldButton(world)
+                        state.worlds.forEach { world ->
+                            addWorldButton(world)
+                        }
+                    }
+
+                    state.openedWorldId?.let { worldId ->
+                        openGame(worldId)
+                    }
+
+                    if (state.loggedOut) {
+                        startActivity(
+                            Intent(this@WorldMenuActivity, LoginActivity::class.java)
+                        )
+                        finish()
                     }
                 }
-
-                createBtn.isEnabled = true
-            },
-            onError = {
-                status.text = "Erro ao carregar mundos: ${it.localizedMessage}"
-                createBtn.isEnabled = true
             }
-        )
+        }
     }
+
+    private var displayedWorlds = emptyList<WorldInfo>()
 
     private fun addWorldButton(world: WorldInfo) {
         val button = Button(this).apply {
@@ -192,7 +205,7 @@ class WorldMenuActivity : Activity() {
                             }
 
                             dialog.dismiss()
-                            createWorld(name, manualSeed)
+                            viewModel.createWorld(name, manualSeed)
                         }
                 }
 
@@ -200,36 +213,10 @@ class WorldMenuActivity : Activity() {
             }
     }
 
-    private fun createWorld(name: String, seed: Int?) {
-        val uid = auth.currentUser?.uid ?: return
-
-        createBtn.isEnabled = false
-        status.text = "A criar mundo..."
-
-        SaveRepository.createWorld(
-            uid = uid,
-            name = name,
-            manualSeed = seed,
-            onDone = { world ->
-                openGame(world.id)
-            },
-            onError = {
-                status.text = "Erro ao criar mundo: ${it.localizedMessage}"
-                createBtn.isEnabled = true
-            }
-        )
-    }
-
     private fun openGame(worldId: String) {
         val intent = Intent(this, MainActivity::class.java)
         intent.putExtra("worldId", worldId)
         startActivity(intent)
-        finish()
-    }
-
-    private fun logout() {
-        auth.signOut()
-        startActivity(Intent(this, LoginActivity::class.java))
         finish()
     }
 

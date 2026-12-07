@@ -1,4 +1,4 @@
-package com.example.proceduralworld
+package com.example.proceduralworld.mobs
 
 import android.content.Context
 import android.graphics.Bitmap

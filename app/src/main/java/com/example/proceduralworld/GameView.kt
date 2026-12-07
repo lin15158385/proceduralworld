@@ -6,12 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.example.proceduralworld.mobs.Mob
 import com.example.proceduralworld.mobs.MobManager
 import com.example.proceduralworld.mobs.MobSprites
+import com.example.proceduralworld.mobs.SpriteSheet
 import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.tiles.*
 import kotlin.math.abs
@@ -21,6 +26,20 @@ import kotlin.math.sqrt
 class GameView(context: Context, private val save: SaveData) :
     SurfaceView(context), SurfaceHolder.Callback {
 
+    // 30 segundos reais correspondem a 60 minutos no jogo
+    private val gameTimeSpeed = 2f // minutos de jogo por segundo real
+
+    private var gameTimeMinutes = 8f * 60f
+
+    // Iluminação noturna: a luz acompanha a posição do jogador.
+    private val nightCutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+    }
+    private val nightGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Contador de FPS
+    private var fps = 0
+    private var fpsFrameCount = 0
+    private var fpsTimer = 0f
     var onAutoSave: ((SaveData) -> Unit)? = null
     private var autoSaveTimer = 0f
 
@@ -178,6 +197,21 @@ class GameView(context: Context, private val save: SaveData) :
             }
         }
 
+        gameTimeMinutes += deltaTime * gameTimeSpeed
+
+        if (gameTimeMinutes >= 24f * 60f) {
+            gameTimeMinutes %= 24f * 60f
+        }
+        // Atualizar FPS
+        fpsFrameCount++
+        fpsTimer += deltaTime
+
+        if (fpsTimer >= 1f) {
+            fps = (fpsFrameCount / fpsTimer).toInt()
+            fpsFrameCount = 0
+            fpsTimer = 0f
+        }
+
         mobManager.update(deltaTime, playerWorldX, playerWorldY)
 
         autoSaveTimer += deltaTime
@@ -203,7 +237,81 @@ class GameView(context: Context, private val save: SaveData) :
     private fun render(canvas: Canvas) {
         canvas.drawColor(Color.rgb(20, 25, 35))
         drawWorld(canvas)
+        drawNightLighting(canvas)
         drawMenuButton(canvas)
+        drawGameHud(canvas)
+    }
+
+    // Intensidade da noite: escurece gradualmente ao anoitecer e clareia ao amanhecer.
+    private fun getNightIntensity(): Float {
+        val hour = gameTimeMinutes / 60f
+
+        fun smoothStep(value: Float): Float {
+            val t = value.coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+
+        return when {
+            hour >= 20f || hour < 5f -> 0.65f
+            hour >= 18f -> smoothStep((hour - 18f) / 2f) * 0.65f
+            hour >= 5f && hour < 7f -> (1f - smoothStep((hour - 5f) / 2f)) * 0.65f
+            else -> 0f
+        }
+    }
+
+    // Escurece o cenário sem modificar os sprites e deixa uma zona iluminada
+    // à volta do jogador. A camada é desenhada depois do mundo e antes do HUD.
+    private fun drawNightLighting(canvas: Canvas) {
+        val intensity = getNightIntensity()
+        if (intensity <= 0f || width <= 0 || height <= 0) return
+
+        val overlayAlpha = (intensity * 255f).toInt().coerceIn(0, 255)
+        val (worldScreenX, worldScreenY) = worldToScreen(playerWorldX, playerWorldY)
+        val playerScreenX = worldScreenX - cameraX
+        val playerScreenY = worldScreenY - cameraY - tileHeight / 2f - 10f
+
+        // Criar uma camada isolada para a sombra não apagar o desenho original.
+        canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        paint.shader = null
+        paint.xfermode = null
+        paint.color = Color.argb(overlayAlpha, 10, 15, 40)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+
+        // A máscara DST_OUT remove parte da camada escura perto do jogador.
+        val lightRadius = 230f
+        nightCutoutPaint.shader = RadialGradient(
+            playerScreenX,
+            playerScreenY,
+            lightRadius,
+            intArrayOf(Color.BLACK, Color.TRANSPARENT),
+            floatArrayOf(0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(playerScreenX, playerScreenY, lightRadius, nightCutoutPaint)
+        nightCutoutPaint.shader = null
+        canvas.restore()
+
+        // Um brilho quente e subtil no centro da zona iluminada.
+        val glowAlpha = (intensity * 55f).toInt().coerceIn(0, 55)
+        nightGlowPaint.shader = RadialGradient(
+            playerScreenX,
+            playerScreenY,
+            145f,
+            intArrayOf(
+                Color.argb(glowAlpha, 255, 220, 150),
+                Color.argb(glowAlpha / 2, 255, 205, 125),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(playerScreenX, playerScreenY, 145f, nightGlowPaint)
+        nightGlowPaint.shader = null
+
+        // Deixar o Paint principal limpo para os desenhos seguintes.
+        paint.shader = null
+        paint.xfermode = null
+        paint.color = Color.WHITE
     }
 
     private fun drawMenuButton(canvas: Canvas) {
@@ -223,6 +331,83 @@ class GameView(context: Context, private val save: SaveData) :
 
         paint.textAlign = Paint.Align.LEFT
     }
+
+
+    private fun drawGameHud(canvas: Canvas) {
+
+        // Fundo dos indicadores
+        paint.color = Color.argb(190, 20, 25, 35)
+
+        val clockBox = RectF(
+            width / 2f - 85f, 20f,
+            width / 2f + 85f, 100f
+        )
+
+        val fpsBox = RectF(
+            width - 170f, 20f,
+            width - 20f, 100f
+        )
+
+        canvas.drawRoundRect(clockBox, 12f, 12f, paint)
+        canvas.drawRoundRect(fpsBox, 12f, 12f, paint)
+
+        // Calcular horas e minutos
+        val totalMinutes = gameTimeMinutes.toInt() % (24 * 60)
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+
+        val timeText = String.format(
+            java.util.Locale.getDefault(),
+            "%02d:%02d",
+            hours,
+            minutes
+        )
+
+        // Dia ou noite
+        val period = if (hours in 6..17) "DAY" else "NIGHT"
+
+        // Desenhar relógio
+        paint.color = Color.WHITE
+        paint.textSize = 32f
+        paint.textAlign = Paint.Align.CENTER
+
+        canvas.drawText(
+            timeText,
+            clockBox.centerX(),
+            57f,
+            paint
+        )
+
+        paint.textSize = 16f
+        paint.color = if (period == "DAY") {
+            Color.rgb(255, 210, 90)
+        } else {
+            Color.rgb(140, 170, 255)
+        }
+
+        canvas.drawText(
+            period,
+            clockBox.centerX(),
+            82f,
+            paint
+        )
+
+        // Desenhar FPS
+        paint.color = Color.WHITE
+        paint.textSize = 24f
+        paint.textAlign = Paint.Align.CENTER
+
+        canvas.drawText(
+            "FPS: $fps",
+            fpsBox.centerX(),
+            fpsBox.centerY() + 8f,
+            paint
+        )
+
+        // Restaurar alinhamento
+        paint.textAlign = Paint.Align.LEFT
+    }
+
     private fun drawWorld(canvas: Canvas) {
 
         val visibleRange = 20

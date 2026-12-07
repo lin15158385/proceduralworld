@@ -1,23 +1,28 @@
 package com.example.proceduralworld
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.example.proceduralworld.save.SaveRepository
-import com.google.firebase.auth.FirebaseAuth
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import com.example.proceduralworld.viewmodel.LoginViewModel
+import kotlinx.coroutines.launch
 
-class LoginActivity : Activity() {
+class LoginActivity : ComponentActivity() {
 
-    private val auth by lazy { FirebaseAuth.getInstance() }
+    private lateinit var viewModel: LoginViewModel
 
     private lateinit var email: EditText
     private lateinit var username: EditText
@@ -29,10 +34,7 @@ class LoginActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (auth.currentUser != null) {
-            openGame()
-            return
-        }
+        viewModel = ViewModelProvider(this)[LoginViewModel::class.java]
 
         val pad = dp(24)
         val root = LinearLayout(this).apply {
@@ -42,7 +44,12 @@ class LoginActivity : Activity() {
             setBackgroundColor(Color.rgb(20, 25, 35))
         }
 
-        fun add(v: android.view.View) {
+        if (viewModel.hasCurrentUser()) {
+            openGame()
+            return
+        }
+
+        fun add(v: View) {
             root.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = dp(8)
             })
@@ -63,56 +70,78 @@ class LoginActivity : Activity() {
             gravity = Gravity.CENTER
         })
 
-        email = field("Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        username = field("Nome (só para criar conta)", InputType.TYPE_CLASS_TEXT)
-        password = field("Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        add(email); add(username); add(password)
+        email = field(
+            "Email",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        )
 
-        loginBtn = Button(this).apply { text = "Entrar"; setOnClickListener { login() } }
-        registerBtn = Button(this).apply { text = "Criar conta"; setOnClickListener { register() } }
-        add(loginBtn); add(registerBtn)
+        username = field("Nome (só para criar conta)", InputType.TYPE_CLASS_TEXT)
+
+        password = field(
+            "Password",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+
+        add(email)
+        add(username)
+        add(password)
+
+        loginBtn = Button(this).apply {
+            text = "Entrar"
+            setOnClickListener {
+                viewModel.login(
+                    email.text.toString(),
+                    password.text.toString()
+                )
+            }
+        }
+
+        registerBtn = Button(this).apply {
+            text = "Criar conta"
+            setOnClickListener {
+                viewModel.register(
+                    email.text.toString(),
+                    username.text.toString(),
+                    password.text.toString()
+                )
+            }
+        }
+
+        add(loginBtn)
+        add(registerBtn)
 
         status = TextView(this).apply {
             setTextColor(Color.rgb(255, 120, 120))
             gravity = Gravity.CENTER
         }
+
         add(status)
 
         setContentView(root)
+
+        observeViewModel()
     }
 
-    private fun login() {
-        val e = email.text.toString().trim()
-        val p = password.text.toString()
-        if (e.isEmpty() || p.isEmpty()) { status.text = "Preenche o email e a password"; return }
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
 
-        setBusy(true)
-        auth.signInWithEmailAndPassword(e, p)
-            .addOnSuccessListener { openGame() }
-            .addOnFailureListener { setBusy(false); status.text = "Falhou: ${it.localizedMessage}" }
-    }
+                    loginBtn.isEnabled = !state.isLoading
+                    registerBtn.isEnabled = !state.isLoading
 
-    private fun register() {
-        val e = email.text.toString().trim()
-        val n = username.text.toString().trim()
-        val p = password.text.toString()
-        if (e.isEmpty() || n.isEmpty()) { status.text = "Preenche o email e o nome"; return }
-        if (p.length < 6) { status.text = "A password precisa de pelo menos 6 caracteres"; return }
+                    status.text = when {
+                        state.isLoading -> "A carregar..."
+                        state.error != null -> state.error
+                        else -> ""
+                    }
 
-        setBusy(true)
-        auth.createUserWithEmailAndPassword(e, p)
-            .addOnSuccessListener { result ->
-                val uid = result.user?.uid
-                if (uid == null) { setBusy(false); return@addOnSuccessListener }
-                SaveRepository.createProfile(uid, e, n) { openGame() }
+                    if (state.success) {
+                        openGame()
+                    }
+                }
             }
-            .addOnFailureListener { setBusy(false); status.text = "Falhou: ${it.localizedMessage}" }
-    }
-
-    private fun setBusy(busy: Boolean) {
-        loginBtn.isEnabled = !busy
-        registerBtn.isEnabled = !busy
-        if (busy) status.text = ""
+        }
     }
 
     private fun openGame() {
@@ -120,5 +149,6 @@ class LoginActivity : Activity() {
         finish()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) =
+        (v * resources.displayMetrics.density).toInt()
 }

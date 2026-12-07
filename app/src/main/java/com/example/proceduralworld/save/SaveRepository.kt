@@ -16,11 +16,13 @@ object SaveRepository {
         playerDoc(uid).collection("worlds")
 
     // Registo do jogador
+
     fun createProfile(
         uid: String,
         email: String,
         username: String,
-        onDone: () -> Unit
+        onDone: () -> Unit,
+        onError: (Exception) -> Unit
     ) {
         val data = mapOf(
             "email" to email,
@@ -30,7 +32,9 @@ object SaveRepository {
 
         playerDoc(uid).set(data)
             .addOnSuccessListener { onDone() }
+            .addOnFailureListener { onError(it) }
     }
+
 
     // Criar mundo com seed aleatória ou manual
     fun createWorld(
