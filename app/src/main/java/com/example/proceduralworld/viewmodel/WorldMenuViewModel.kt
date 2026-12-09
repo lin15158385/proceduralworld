@@ -15,7 +15,8 @@ data class WorldMenuUiState(
     val isCreating: Boolean = false,
     val error: String? = null,
     val openedWorldId: String? = null,
-    val loggedOut: Boolean = false
+    val loggedOut: Boolean = false,
+    val deletingWorldId: String? = null
 )
 
 class WorldMenuViewModel : ViewModel() {
@@ -84,6 +85,33 @@ class WorldMenuViewModel : ViewModel() {
         )
     }
 
+    fun deleteWorld(worldId: String) {
+        val uid = auth.currentUser?.uid ?: return
+
+        _uiState.value = _uiState.value.copy(
+            deletingWorldId = worldId,
+            error = null,
+            status = "A eliminar mundo..."
+        )
+
+        SaveRepository.deleteWorld(
+            uid = uid,
+            worldId = worldId,
+            onDone = {
+                _uiState.value = _uiState.value.copy(
+                    worlds = _uiState.value.worlds.filterNot { it.id == worldId },
+                    deletingWorldId = null,
+                    status = "Mundo eliminado com sucesso."
+                )
+            },
+            onError = { exception ->
+                _uiState.value = _uiState.value.copy(
+                    deletingWorldId = null,
+                    status = "Erro ao eliminar mundo: ${exception.localizedMessage}"
+                )
+            }
+        )
+    }
     fun logout() {
         auth.signOut()
         _uiState.value = _uiState.value.copy(loggedOut = true)

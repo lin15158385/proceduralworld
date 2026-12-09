@@ -138,17 +138,59 @@ class WorldMenuActivity : ComponentActivity() {
 
     private var displayedWorlds = emptyList<WorldInfo>()
 
+    private fun showDeleteWorldDialog(world: WorldInfo) {
+
+        AlertDialog.Builder(this)
+            .setTitle("Eliminar mundo")
+            .setMessage(
+                "Tens a certeza que queres eliminar '${world.name}'?\n\n" +
+                        "Esta ação não pode ser desfeita."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                viewModel.deleteWorld(world.id)
+            }
+            .show()
+    }
     private fun addWorldButton(world: WorldInfo) {
-        val button = Button(this).apply {
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        // Botão para abrir o mundo
+        val openButton = Button(this).apply {
             text = "${world.name}\nSeed: ${world.seed}"
             isAllCaps = false
+
             setOnClickListener {
                 openGame(world.id)
             }
         }
 
+        // Botão para eliminar o mundo
+        val deleteButton = Button(this).apply {
+            text = "Eliminar"
+            isAllCaps = false
+
+            setOnClickListener {
+                showDeleteWorldDialog(world)
+            }
+        }
+
+        row.addView(
+            openButton,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+
+        row.addView(
+            deleteButton,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        )
+
         worldsContainer.addView(
-            button,
+            row,
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
