@@ -10,6 +10,14 @@ import com.example.proceduralworld.world.WorldGen
 import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.save.SaveRepository
 import com.google.firebase.auth.FirebaseAuth
+//pixelcopy
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : Activity() {
 
@@ -81,17 +89,21 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        super.onPause()
+        val view = gameView
 
-        val view = gameView ?: return
-        view.pauseGame()
+        if (view != null) {
+            saveWorldPreview(view)
+            view.pauseGame()
 
-        val id = uid
-        val world = worldId
+            val id = uid
+            val world = worldId
 
-        if (id != null && world != null) {
-            SaveRepository.save(id, world, view.snapshot())
+            if (id != null && world != null) {
+                SaveRepository.save(id, world, view.snapshot())
+            }
         }
+
+        super.onPause()
     }
 
     override fun onResume() {
@@ -114,5 +126,38 @@ class MainActivity : Activity() {
         FirebaseAuth.getInstance().signOut()
         startActivity(Intent(this, LoginActivity::class.java))
         finish()
+    }
+
+    private fun saveWorldPreview(view: GameView) {
+        val world = worldId ?: return
+        val surface = view.holder.surface
+
+        if (!surface.isValid) return
+
+        val bitmap = Bitmap.createBitmap(
+            view.width,
+            view.height,
+            Bitmap.Config.ARGB_8888
+        )
+
+        PixelCopy.request(
+            surface,
+            bitmap,
+            { result ->
+                if (result == PixelCopy.SUCCESS) {
+                    val directory = File(filesDir, "world_previews")
+                    directory.mkdirs()
+
+                    val file = File(directory, "$world.png")
+
+                    FileOutputStream(file).use { output ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                    }
+                }
+
+                bitmap.recycle()
+            },
+            Handler(Looper.getMainLooper())
+        )
     }
 }

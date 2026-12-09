@@ -21,6 +21,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.proceduralworld.save.WorldInfo
 import com.example.proceduralworld.viewmodel.WorldMenuViewModel
 import kotlinx.coroutines.launch
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import java.io.File
+import android.widget.ScrollView
 
 class WorldMenuActivity : ComponentActivity() {
 
@@ -110,7 +114,25 @@ class WorldMenuActivity : ComponentActivity() {
 
         add(title)
         add(subtitle)
-        add(worldsContainer)
+
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+
+            addView(worldsContainer)
+        }
+
+        root.addView(
+            scrollView,
+            LinearLayout.LayoutParams(
+                MATCH_PARENT,
+                0,
+                1f
+            ).apply {
+                topMargin = dp(12)
+            }
+        )
+
         add(status)
         add(createBtn)
         add(logoutBtn)
@@ -179,6 +201,17 @@ class WorldMenuActivity : ComponentActivity() {
             background = roundedBackground(panelColor, 16)
         }
 
+        val previewFile = File(filesDir, "world_previews/${world.id}.png")
+
+        val preview = ImageView(this).apply {
+            if (previewFile.exists()) {
+                setImageBitmap(BitmapFactory.decodeFile(previewFile.absolutePath))
+            }
+
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedBackground(Color.rgb(35, 48, 45), 12)
+        }
+
         val info = TextView(this).apply {
             text = world.name
             textSize = 18f
@@ -228,6 +261,16 @@ class WorldMenuActivity : ComponentActivity() {
             deleteButton,
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 leftMargin = dp(8)
+            }
+        )
+
+        card.addView(
+            preview,
+            LinearLayout.LayoutParams(
+                MATCH_PARENT,
+                dp(140)
+            ).apply {
+                bottomMargin = dp(10)
             }
         )
 
