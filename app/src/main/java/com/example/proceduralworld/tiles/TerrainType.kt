@@ -1,6 +1,6 @@
 package com.example.proceduralworld.tiles
 
-import com.example.proceduralworld.WorldGen
+import com.example.proceduralworld.world.WorldGen
 import kotlin.math.abs
 
 enum class TerrainType {

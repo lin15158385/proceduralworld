@@ -1,6 +1,6 @@
 package com.example.proceduralworld.mobs
 
-import com.example.proceduralworld.WorldGen
+import com.example.proceduralworld.world.WorldGen
 import com.example.proceduralworld.tiles.isWalkable
 import com.example.proceduralworld.save.MobSave
 import kotlin.math.*

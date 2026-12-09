@@ -1,6 +1,7 @@
-package com.example.proceduralworld
+package com.example.proceduralworld.activitys
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,15 +11,18 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.util.Log
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.example.proceduralworld.world.WorldGen
 import com.example.proceduralworld.mobs.Mob
 import com.example.proceduralworld.mobs.MobManager
 import com.example.proceduralworld.mobs.MobSprites
 import com.example.proceduralworld.mobs.SpriteSheet
 import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.tiles.*
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -29,7 +33,7 @@ class GameView(context: Context, private val save: SaveData) :
     // 30 segundos reais correspondem a 60 minutos no jogo
     private val gameTimeSpeed = 2f // minutos de jogo por segundo real
 
-    private var gameTimeMinutes = 8f * 60f
+    private var gameTimeMinutes = save.gameTimeMinutes
 
     // Iluminação noturna: a luz acompanha a posição do jogador.
     private val nightCutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -229,17 +233,43 @@ class GameView(context: Context, private val save: SaveData) :
         seed = WorldGen.seed,
         playerX = playerWorldX,
         playerY = playerWorldY,
-        mobs = mobManager.snapshot()
+        mobs = mobManager.snapshot(),
+        gameTimeMinutes = gameTimeMinutes
     )
 
     // --------------------------------------------------------------- render
 
     private fun render(canvas: Canvas) {
-        canvas.drawColor(Color.rgb(20, 25, 35))
+        // O fundo muda gradualmente de azul claro (dia) para azul escuro (noite).
+        canvas.drawColor(getBackgroundColor())
         drawWorld(canvas)
         drawNightLighting(canvas)
         drawMenuButton(canvas)
         drawGameHud(canvas)
+    }
+
+    // Cor do fundo de acordo com a hora do jogo.
+    private fun getBackgroundColor(): Int {
+        val dayColor = Color.rgb(110, 176, 201)   // azul claro
+        val nightColor = Color.rgb(8, 18, 55)    // azul escuro
+
+        // getNightIntensity varia entre 0 (dia) e 0.65 (noite).
+        val nightAmount = (getNightIntensity() / 0.65f).coerceIn(0f, 1f)
+
+        fun blend(start: Int, end: Int): Int {
+            return (Color.red(start) +
+                    (Color.red(end) - Color.red(start)) * nightAmount).toInt().coerceIn(0, 255)
+        }
+
+        val red = blend(dayColor, nightColor)
+        val green = (Color.green(dayColor) +
+                (Color.green(nightColor) - Color.green(dayColor)) * nightAmount)
+            .toInt().coerceIn(0, 255)
+        val blue = (Color.blue(dayColor) +
+                (Color.blue(nightColor) - Color.blue(dayColor)) * nightAmount)
+            .toInt().coerceIn(0, 255)
+
+        return Color.rgb(red, green, blue)
     }
 
     // Intensidade da noite: escurece gradualmente ao anoitecer e clareia ao amanhecer.
@@ -357,7 +387,7 @@ class GameView(context: Context, private val save: SaveData) :
         val minutes = totalMinutes % 60
 
         val timeText = String.format(
-            java.util.Locale.getDefault(),
+            Locale.getDefault(),
             "%02d:%02d",
             hours,
             minutes
@@ -596,11 +626,11 @@ class GameView(context: Context, private val save: SaveData) :
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
-            android.util.Log.d("GAME_MENU", "Botão Menu clicado!")
+            Log.d("GAME_MENU", "Botão Menu clicado!")
             // Botão Menu
             if (menuButton.contains(event.x, event.y)) {
                 context.startActivity(
-                    android.content.Intent(
+                    Intent(
                         context,
                         WorldMenuActivity::class.java
                     )

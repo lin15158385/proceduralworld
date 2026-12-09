@@ -1,5 +1,4 @@
-
-package com.example.proceduralworld
+package com.example.proceduralworld.activitys
 
 import android.app.Activity
 import android.content.Intent
@@ -7,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.TextView
+import com.example.proceduralworld.world.WorldGen
 import com.example.proceduralworld.save.SaveData
 import com.example.proceduralworld.save.SaveRepository
 import com.google.firebase.auth.FirebaseAuth

@@ -1,10 +1,10 @@
-
-package com.example.proceduralworld
+package com.example.proceduralworld.activitys
 
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -32,6 +32,17 @@ class WorldMenuActivity : ComponentActivity() {
     private lateinit var logoutBtn: Button
     private lateinit var status: TextView
 
+    private val backgroundColor = Color.rgb(13, 24, 25)
+    private val panelColor = Color.rgb(25, 39, 38)
+    private val greenColor = Color.rgb(91, 166, 112)
+    private val textColor = Color.rgb(235, 240, 235)
+
+    private fun roundedBackground(color: Int, radius: Int) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -41,9 +52,9 @@ class WorldMenuActivity : ComponentActivity() {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.rgb(20, 25, 35))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(32), dp(24), dp(24))
+            setBackgroundColor(backgroundColor)
         }
 
         fun add(v: View) {
@@ -56,17 +67,18 @@ class WorldMenuActivity : ComponentActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Procedural World"
-            textSize = 30f
+            text = "PROCEDURAL WORLD"
+            textSize = 27f
             gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         }
 
         val subtitle = TextView(this).apply {
-            text = "Os meus mundos"
-            textSize = 18f
+            text = "OS MEUS MUNDOS"
+            textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
+            setTextColor(Color.rgb(160, 185, 170))
         }
 
         worldsContainer = LinearLayout(this).apply {
@@ -80,12 +92,19 @@ class WorldMenuActivity : ComponentActivity() {
         }
 
         createBtn = Button(this).apply {
-            text = "Criar novo mundo"
+            text = "+ Criar novo mundo"
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            background = roundedBackground(greenColor, 14)
             setOnClickListener { showCreateWorldDialog() }
         }
 
         logoutBtn = Button(this).apply {
             text = "Terminar sessão"
+            isAllCaps = false
+            setTextColor(Color.LTGRAY)
+            background = roundedBackground(panelColor, 14)
             setOnClickListener { viewModel.logout() }
         }
 
@@ -154,45 +173,72 @@ class WorldMenuActivity : ComponentActivity() {
     }
     private fun addWorldButton(world: WorldInfo) {
 
-        val row = LinearLayout(this).apply {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = roundedBackground(panelColor, 16)
+        }
+
+        val info = TextView(this).apply {
+            text = world.name
+            textSize = 18f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+        }
+
+        val seed = TextView(this).apply {
+            text = "Seed: ${world.seed}"
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+        }
+
+        val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Botão para abrir o mundo
         val openButton = Button(this).apply {
-            text = "${world.name}\nSeed: ${world.seed}"
+            text = "Abrir mundo"
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = roundedBackground(greenColor, 12)
 
             setOnClickListener {
                 openGame(world.id)
             }
         }
 
-        // Botão para eliminar o mundo
         val deleteButton = Button(this).apply {
             text = "Eliminar"
             isAllCaps = false
+            setTextColor(Color.rgb(255, 150, 140))
+            background = roundedBackground(Color.rgb(75, 43, 43), 12)
 
             setOnClickListener {
                 showDeleteWorldDialog(world)
             }
         }
 
-        row.addView(
+        buttons.addView(
             openButton,
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
 
-        row.addView(
+        buttons.addView(
             deleteButton,
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                leftMargin = dp(8)
+            }
         )
 
+        card.addView(info)
+        card.addView(seed)
+        card.addView(buttons)
+
         worldsContainer.addView(
-            row,
+            card,
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = dp(8)
+                topMargin = dp(12)
             }
         )
     }
@@ -209,8 +255,8 @@ class WorldMenuActivity : ComponentActivity() {
 
         val seedInput = EditText(this).apply {
             hint = "Seed (vazio = aleatória)"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
-                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                    InputType.TYPE_NUMBER_FLAG_SIGNED
         }
 
         layout.addView(nameInput)

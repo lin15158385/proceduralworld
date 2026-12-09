@@ -1,4 +1,3 @@
-
 package com.example.proceduralworld.save
 
 import com.google.firebase.firestore.FieldValue
@@ -105,6 +104,8 @@ object SaveRepository {
 
                 val save = snap.get("save") as? Map<String, Any?>
 
+                val gameTimeMinutes = (save?.get("gameTimeMinutes") as? Number)?.toFloat() ?: 480f
+
                 val px = (save?.get("playerX") as? Number)?.toFloat()
                 val py = (save?.get("playerY") as? Number)?.toFloat()
 
@@ -121,7 +122,15 @@ object SaveRepository {
                         )
                     }
 
-                onResult(SaveData(seed, px, py, mobs))
+                onResult(
+                    SaveData(
+                        seed = seed,
+                        playerX = px,
+                        playerY = py,
+                        mobs = mobs,
+                        gameTimeMinutes = gameTimeMinutes
+                    )
+                )
             }
             .addOnFailureListener { onError(it) }
     }
@@ -147,6 +156,7 @@ object SaveRepository {
                         "dir" to it.dir
                     )
                 },
+                "gameTimeMinutes" to data.gameTimeMinutes.toDouble(),
                 "savedAt" to FieldValue.serverTimestamp()
             )
         )

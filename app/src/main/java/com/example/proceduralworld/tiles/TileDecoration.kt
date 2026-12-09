@@ -1,6 +1,6 @@
 package com.example.proceduralworld.tiles
 
-import com.example.proceduralworld.WorldGen
+import com.example.proceduralworld.world.WorldGen
 
 fun getDecoration(x: Int, y: Int): TileType? {
 

@@ -12,7 +12,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Proceduralworld">
         <activity
-            android:name=".MainActivity"
+            android:name=".activitys.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.Proceduralworld"
@@ -24,11 +24,11 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".LoginActivity"
+            android:name=".activitys.LoginActivity"
             android:exported="false" />
 
         <activity
-            android:name=".WorldMenuActivity"
+            android:name=".activitys.WorldMenuActivity"
             android:exported="false" />
     </application>
     <uses-permission android:name="android.permission.INTERNET" />

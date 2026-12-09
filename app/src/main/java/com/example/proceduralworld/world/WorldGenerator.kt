@@ -1,4 +1,4 @@
-package com.example.proceduralworld
+package com.example.proceduralworld.world
 import kotlin.math.floor
 
 object WorldGen {
