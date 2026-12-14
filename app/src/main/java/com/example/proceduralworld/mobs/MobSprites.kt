@@ -38,7 +38,13 @@ class MobSprites(private val context: Context) {
         (MobType.BADGER to MobState.TUNNEL) to 5,
 
         (MobType.STAG to MobState.IDLE) to 24,
-        (MobType.STAG to MobState.RUN) to 10
+        (MobType.STAG to MobState.RUN) to 10,
+
+        (MobType.WOLF to MobState.IDLE) to 4,
+        (MobType.WOLF to MobState.RUN) to 8,
+        (MobType.WOLF to MobState.HOWL) to 9,
+        (MobType.WOLF to MobState.DEATH) to 12,
+        (MobType.WOLF to MobState.BITE) to 15
     )
 
     // Duração de uma animação, para os estados que têm de acabar
@@ -48,10 +54,13 @@ class MobSprites(private val context: Context) {
     // Nomes possíveis do estado nos ficheiros (tenta por ordem)
     private fun animNames(s: MobState): List<String> = when (s) {
         MobState.IDLE -> listOf("idle")
-        MobState.RUN -> listOf("run", "walk")
+        MobState.RUN, MobState.FLEE -> listOf("run", "walk")
         MobState.BURROW -> listOf("burrow")
         MobState.UNBURROW -> listOf("unburrow")
         MobState.TUNNEL -> listOf("tunnel")
+        MobState.HOWL -> listOf("howl")
+        MobState.BITE -> listOf("bite", "attack")
+        MobState.DEATH -> listOf("death")
     }
 
     fun get(type: MobType, state: MobState, dir: Dir): Animation? {
@@ -75,7 +84,38 @@ class MobSprites(private val context: Context) {
             } ?: continue
 
             Log.d("MobSprites", "$path ${sheet.width}x${sheet.height}")
-            return build(sheet, state, frameCounts[type to state])
+            val animState = if (state == MobState.FLEE) MobState.RUN else state
+
+            return build(sheet, animState, frameCounts[type to animState])
+        }
+
+        if (type == MobType.WOLF) {
+            val anim = when (state) {
+                MobState.FLEE -> "run"
+                MobState.IDLE -> "idle"
+                MobState.RUN -> "run"
+                MobState.HOWL -> "howl"
+                MobState.BITE -> "bite"
+                MobState.DEATH -> "death"
+                else -> return null
+            }
+
+            val path = "sprites/mobs/wolf/wolf-$anim.png"
+
+            val sheet = try {
+                context.assets.open(path).use {
+                    BitmapFactory.decodeStream(it)
+                }
+            } catch (e: Exception) {
+                Log.e("MobSprites", "Erro ao carregar $path", e)
+                null
+            } ?: return null
+
+            Log.d("MobSprites", "Lobo carregado: $path")
+
+            val animState = if (state == MobState.FLEE) MobState.RUN else state
+
+            return buildWolf(sheet, animState, dir)
         }
 
         Log.w("MobSprites", "Em falta: $mob $state $dir")
@@ -114,7 +154,10 @@ class MobSprites(private val context: Context) {
         val frames = (0 until count).map {
             Bitmap.createBitmap(sheet, it * frameW, 0, frameW, h)
         }
-        val loop = state == MobState.IDLE || state == MobState.RUN || state == MobState.TUNNEL
+        val loop = state == MobState.IDLE ||
+                state == MobState.RUN ||
+                state == MobState.FLEE ||
+                state == MobState.TUNNEL
         return Animation(
             frames = frames,
             fps = animFps,
@@ -123,6 +166,62 @@ class MobSprites(private val context: Context) {
             frameH = h,
             footX = (minX + maxX + 1) / 2f,
             footY = bottom + 1
+        )
+    }
+
+    private fun buildWolf(
+        sheet: Bitmap,
+        state: MobState,
+        dir: Dir
+    ): Animation? {
+
+        val frameCounts = mapOf(
+            MobState.IDLE to 4,
+            MobState.RUN to 8,
+            MobState.HOWL to 9,
+            MobState.DEATH to 12,
+            MobState.BITE to 15
+        )
+
+        val count = frameCounts[state] ?: return null
+
+        val row = when (dir) {
+            Dir.SW -> 0
+            Dir.SE -> 1
+            Dir.NW -> 2
+            Dir.NE -> 3
+        }
+
+        val frameW = 64
+        val frameH = 64
+
+        if (sheet.width != count * frameW ||
+            sheet.height != 4 * frameH
+        ) {
+            Log.e("MobSprites", "Dimensão incorreta da spritesheet do lobo")
+            return null
+        }
+
+        val frames = (0 until count).map { i ->
+            Bitmap.createBitmap(
+                sheet,
+                i * frameW,
+                row * frameH,
+                frameW,
+                frameH
+            )
+        }
+
+        val loop = state == MobState.IDLE || state == MobState.RUN
+
+        return Animation(
+            frames = frames,
+            fps = animFps,
+            loop = loop,
+            frameW = frameW,
+            frameH = frameH,
+            footX = 32f,
+            footY = 32
         )
     }
 

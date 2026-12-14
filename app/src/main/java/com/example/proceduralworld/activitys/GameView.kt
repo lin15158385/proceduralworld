@@ -26,6 +26,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
+import kotlin.math.hypot
+import android.graphics.PorterDuffColorFilter
 
 class GameView(context: Context, private val save: SaveData) :
     SurfaceView(context), SurfaceHolder.Callback {
@@ -88,7 +90,9 @@ class GameView(context: Context, private val save: SaveData) :
 
     init {
         holder.addCallback(this)
-
+        mobManager.onPlayerAttacked = {
+            Log.d("GAME", "O jogador foi atacado pelo lobo!")
+        }
         val sx = save.playerX
         val sy = save.playerY
         if (sx != null && sy != null && canStand(sx, sy)) {
@@ -105,6 +109,7 @@ class GameView(context: Context, private val save: SaveData) :
         save.mobs?.let { mobManager.restore(it, playerWorldX, playerWorldY) }
     }
 
+    private var selectedSlot = 0
 
     // ---------------------------------------------------------------- loop
 
@@ -216,7 +221,10 @@ class GameView(context: Context, private val save: SaveData) :
             fpsTimer = 0f
         }
 
-        mobManager.update(deltaTime, playerWorldX, playerWorldY)
+        val hour = gameTimeMinutes / 60f
+        val isNight = hour >= 20f || hour < 5f
+
+        mobManager.update(deltaTime, playerWorldX, playerWorldY, isNight)
 
         autoSaveTimer += deltaTime
         if (autoSaveTimer >= 30f) {
@@ -240,12 +248,12 @@ class GameView(context: Context, private val save: SaveData) :
     // --------------------------------------------------------------- render
 
     private fun render(canvas: Canvas) {
-        // O fundo muda gradualmente de azul claro (dia) para azul escuro (noite).
         canvas.drawColor(getBackgroundColor())
         drawWorld(canvas)
         drawNightLighting(canvas)
         drawMenuButton(canvas)
         drawGameHud(canvas)
+        drawInventoryBar(canvas)
     }
 
     // Cor do fundo de acordo com a hora do jogo.
@@ -346,40 +354,131 @@ class GameView(context: Context, private val save: SaveData) :
 
     private fun drawMenuButton(canvas: Canvas) {
         paint.color = Color.rgb(50, 60, 75)
-        canvas.drawRoundRect(menuButton, 12f, 12f, paint)
+        canvas.drawRoundRect(menuButton, 16f, 16f, paint)
 
         paint.color = Color.WHITE
-        paint.textSize = 28f
+        paint.textSize = 36f
         paint.textAlign = Paint.Align.CENTER
 
         canvas.drawText(
-            "Menu",
+            "MENU",
             menuButton.centerX(),
-            menuButton.centerY() + 10f,
+            menuButton.centerY() + 12f,
             paint
         )
 
         paint.textAlign = Paint.Align.LEFT
     }
 
+    private fun drawInventoryBar(canvas: Canvas) {
 
+        val slotCount = 9
+        val slotSize = 100f
+        val slotSpacing = 13f
+
+        val totalWidth = slotCount * slotSize +
+                (slotCount - 1) * slotSpacing
+
+        val startX = (width - totalWidth) / 2f
+        val startY = height - slotSize - 50f
+
+        // Fundo da barra
+        paint.color = Color.argb(190, 20, 25, 35)
+
+        val background = RectF(
+            startX - 10f,
+            startY - 10f,
+            startX + totalWidth + 10f,
+            startY + slotSize + 10f
+        )
+
+        canvas.drawRoundRect(background, 12f, 12f, paint)
+
+        // Desenhar os 9 slots
+        for (i in 0 until slotCount) {
+
+            val left = startX + i * (slotSize + slotSpacing)
+
+            val slot = RectF(
+                left,
+                startY,
+                left + slotSize,
+                startY + slotSize
+            )
+
+            // Cor do slot selecionado
+            paint.color = if (i == selectedSlot) {
+                Color.rgb(110, 140, 90)
+            } else {
+                Color.rgb(55, 65, 60)
+            }
+
+            canvas.drawRoundRect(slot, 6f, 6f, paint)
+
+            // Contorno
+            paint.color = if (i == selectedSlot) {
+                Color.WHITE
+            } else {
+                Color.rgb(120, 130, 120)
+            }
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = if (i == selectedSlot) 3f else 1.5f
+
+            canvas.drawRoundRect(slot, 6f, 6f, paint)
+
+            paint.style = Paint.Style.FILL
+        }
+    }
+
+    private fun selectInventorySlot(x: Float, y: Float): Boolean {
+
+        val slotCount = 9
+        val slotSize = 100f
+        val slotSpacing = 13f
+
+        val totalWidth = slotCount * slotSize +
+                (slotCount - 1) * slotSpacing
+
+        val startX = (width - totalWidth) / 2f
+        val startY = height - slotSize - 50f
+
+        for (i in 0 until slotCount) {
+
+            val left = startX + i * (slotSize + slotSpacing)
+
+            val slot = RectF(
+                left,
+                startY,
+                left + slotSize,
+                startY + slotSize
+            )
+
+            if (slot.contains(x, y)) {
+                selectedSlot = i
+                return true
+            }
+        }
+
+        return false
+    }
     private fun drawGameHud(canvas: Canvas) {
 
         // Fundo dos indicadores
         paint.color = Color.argb(190, 20, 25, 35)
 
         val clockBox = RectF(
-            width / 2f - 85f, 20f,
-            width / 2f + 85f, 100f
+            width / 2f - 110f, 20f,
+            width / 2f + 110f, 130f
         )
 
         val fpsBox = RectF(
-            width - 170f, 20f,
-            width - 20f, 100f
+            width - 210f, 20f,
+            width - 20f, 130f
         )
 
-        canvas.drawRoundRect(clockBox, 12f, 12f, paint)
-        canvas.drawRoundRect(fpsBox, 12f, 12f, paint)
+        canvas.drawRoundRect(clockBox, 16f, 16f, paint)
+        canvas.drawRoundRect(fpsBox, 16f, 16f, paint)
 
         // Calcular horas e minutos
         val totalMinutes = gameTimeMinutes.toInt() % (24 * 60)
@@ -398,17 +497,17 @@ class GameView(context: Context, private val save: SaveData) :
 
         // Desenhar relógio
         paint.color = Color.WHITE
-        paint.textSize = 32f
+        paint.textSize = 42f
         paint.textAlign = Paint.Align.CENTER
 
         canvas.drawText(
             timeText,
             clockBox.centerX(),
-            57f,
+            72f,
             paint
         )
 
-        paint.textSize = 16f
+        paint.textSize = 22f
         paint.color = if (period == "DAY") {
             Color.rgb(255, 210, 90)
         } else {
@@ -418,19 +517,19 @@ class GameView(context: Context, private val save: SaveData) :
         canvas.drawText(
             period,
             clockBox.centerX(),
-            82f,
+            108f,
             paint
         )
 
         // Desenhar FPS
         paint.color = Color.WHITE
-        paint.textSize = 24f
+        paint.textSize = 32f
         paint.textAlign = Paint.Align.CENTER
 
         canvas.drawText(
             "FPS: $fps",
             fpsBox.centerX(),
-            fpsBox.centerY() + 8f,
+            fpsBox.centerY() + 11f,
             paint
         )
 
@@ -605,19 +704,38 @@ class GameView(context: Context, private val save: SaveData) :
         val sy = wy - cameraY - tileHeight / 2f
 
         val anim = mobSprites.get(m.type, m.state, m.dir)
+
         if (anim != null) {
             val s = 2f
             val left = sx - anim.footX * s
             val top = sy - anim.footY * s
+
+            // Efeito vermelho quando o mob é atacado
+            if (m.hitFlashTime > 0f) {
+                paint.colorFilter = PorterDuffColorFilter(
+                    Color.argb(120, 255, 0, 0),
+                    PorterDuff.Mode.SRC_ATOP
+                )
+            } else {
+                paint.colorFilter = null
+            }
+
             canvas.drawBitmap(
                 anim.frameAt(m.animTime), null,
                 RectF(left, top, left + anim.frameW * s, top + anim.frameH * s),
                 paint
             )
+
+            // Limpar o filtro para os desenhos seguintes
+            paint.colorFilter = null
+
         } else {
+            paint.colorFilter = null
             paint.color = Color.RED
             canvas.drawCircle(sx, sy - 10f, 10f, paint)
         }
+
+        // Ponto amarelo de debug
         paint.color = Color.YELLOW
         canvas.drawCircle(sx, sy, 3f, paint)
     }
@@ -637,12 +755,38 @@ class GameView(context: Context, private val save: SaveData) :
                 )
                 return true
             }
-
+            if (selectInventorySlot(event.x, event.y)) {
+                return true
+            }
             // Movimento do jogador
+            // Converter o toque para coordenadas do mundo
             val worldScreenX = event.x + cameraX
             val worldScreenY = event.y + cameraY + tileHeight / 2f
 
             val (worldX, worldY) = screenToWorld(worldScreenX, worldScreenY)
+
+            // Procurar o mob mais próximo do ponto tocado
+            val touchedMob = mobManager.mobs
+                .filter { !it.isDying }
+                .minByOrNull {
+                    hypot(it.x - worldX, it.y - worldY)
+                }
+
+            // Se tocou num mob, tentar atacar
+            if (touchedMob != null &&
+                hypot(touchedMob.x - worldX, touchedMob.y - worldY) <= 1.5f
+            ) {
+                if (mobManager.playerAttack(
+                        touchedMob,
+                        playerWorldX,
+                        playerWorldY
+                    )
+                ) {
+                    return true
+                }
+            }
+
+            // Caso contrário, movimentar o jogador
             targetWorldX = worldX
             targetWorldY = worldY
         }
